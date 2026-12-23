@@ -28,18 +28,18 @@
 
 - 只有位于归档集合中的项目才能被永久删除；接口会拒绝任何未归档会话、活动任务和无效 ID。
 - 永久删除仅移除**会话记录**（消息、工具调用、标题等）与工作区引用。它不删除工作区目录中的文件，也不清理可能被其他会话共用的附件。DSH 的全文检索索引与投影缓存是其自行维护的派生数据，会在后续读取时自行对账。
-- 如果归档项目仍在运行，或还有属于它的活动工作（回合、子代理、后台任务、排程），列表会显示原因并禁用删除；请先结束运行。对于已归档但仍在当前进程中闲置的 Agent，插件会在删除前通过其按会话标记的生命周期 effect 执行与 `AgentHandle.dispose()` 相同的清理（取消、结算、关闭会话写入器、注销 Agent 与会话），确认已释放后才移动日志。如果当前 DSH 版本的这一内部布局不可用，插件会保守地拒绝删除并提示重启，而不是猜测或强删。还原不受这些限制。
-- 永久删除需要当前 DSH 的 JSONL 会话存储及其工作区注册表内部写入路径；其他存储后端的归档项会显示为不支持删除，而不会冒险直接改文件。
+- 如果归档项目仍在运行，或还有属于它的活动工作（回合、子代理、后台任务、排程），列表会显示原因并禁用删除；请先结束运行。对于已归档但仍在当前进程中闲置的 Agent，插件会在删除前通过其按会话标记的生命周期 effect 执行与 `AgentHandle.dispose()` 相同的清理（取消、结算、关闭会话写入器、注销 Agent 与会话），确认已释放后才调用 DSH 0.4 的 `sessionPersistence.reserveDeletion(sessionId)`。如果当前 DSH 版本的这一内部布局不可用，插件会保守地拒绝删除并提示重启，而不是猜测或强删。还原不受这些限制。
+- 永久删除要求当前会话存储后端声明 `capabilities().delete === true` 并实现 `reserveDeletion()`。DSH 0.4 的 JSONL 后端满足这一条件；不支持删除的后端（例如内置 SQLite 后端）会将归档项显示为不支持删除，而不会冒险直接改文件。
 - 插件只注册一个带身份验证的 DSH Connection RPC 通道 `/dsh-recycle-bin`（`list`、`restore`、`delete`）以及一个左侧栏入口和主面板，不修改模型提示词、工具列表或预设。
-- 删除前会校验目标必须已归档、无运行中工作，且持久化位置必须指向以该会话 ID 编码命名的单层会话目录；父目录/工作区文件、其他会话路径或符号链接一律拒绝。隔离测试会对比删除前后的完整临时目录树，确认除目标会话目录外每个文件和目录逐字节不变。
+- 删除前会校验目标必须已归档、无运行中或活动工作；随后取得 DSH 持久化后端的删除预留（持有写锁和跨进程锁），移除工作区的归档与会话归属引用，再调用预留的 `delete()` 由 DSH 后端移出并清理该会话的专属存储。若注册表写入或后端删除失败，会恢复工作区成员与归档顺序并释放预留。插件不再自行拼接、移动或递归删除会话目录；工作区目录、项目文件和其他会话不会进入插件的删除路径。隔离测试会对比删除前后的完整临时目录树，确认除目标会话目录外每个文件和目录逐字节不变。
 
 ## 兼容性
 
-面向运行中的 DeepSeek Harness `0.3.0-rc.4` 开发（`engines.dsh: ^0.3.0-rc.4`）。
+面向运行中的 DeepSeek Harness `0.4.0-alpha.1` 迁移并验证（`engines.dsh: ^0.4.0-alpha.1`）。本版本使用 0.4 的工作区 `environments` 与会话存储删除预留接口，不再支持 0.3.x。
 
-## 可视化验证（删除关系与文件证据）
+## 可视化验证（1.0.0 历史记录）
 
-以下三张验证图位于 `screenshots/`，原始截图与完整记录位于 `verification/`（说明见 `verification/README.md`）：
+以下三张验证图位于 `screenshots/`，原始截图与完整记录位于 `verification/`（说明见 `verification/README.md`）。它们记录 1.0.0 时期的手动 staging 流程，保留作为合成数据上的文件隔离证据，未针对 1.1.0 重制；当前删除路径已改用 DSH 0.4 后端自己的预留、重命名与残留清理。
 
 - `screenshots/verification-07-relationship-map.png`：归档 SessionId → `sessionPersistence` 快照的 `location.path` → 会话专属目录的关系图，以及插件确认相关性的 6 道校验。
 - `screenshots/verification-08-sessions-before-after.png`：同一合成项目目录删除前后的 Windows Explorer 截图。目标 `session-demo-target` 消失，兄弟会话 `session-demo-sibling` 保留；实际 Host 服务返回 `deleted: true`。
@@ -54,7 +54,7 @@
 node --test tests/*.test.mjs
 ```
 
-测试使用临时目录和假的注册表/持久化对象验证列出、还原、删除、错误分支与回滚，不会动真实用户数据。
+测试使用临时目录和 DSH 0.4 形态的假注册表/持久化对象，覆盖 `environments` 目录解析、列出、还原、删除预留、能力检查、错误分支、成员/归档顺序回滚及旧版 staging 清理，不会动真实用户数据。
 
 ---
 
@@ -68,6 +68,8 @@ Adds a **Recycle bin** entry to the left sidebar for managing archived DeepSeek 
 - **Delete forever** asks for confirmation, then removes that session's own log directory and its Workspace archive/accounting references. Workspace folders, project files, local files, and shared attachments are never deleted.
 - Follows DSH light/dark theme tokens, ships Simplified Chinese and English dictionaries, and supports narrow layouts, keyboard focus, Escape to cancel, errors, and success notices.
 
-Permanent deletion is intentionally restricted to archived items with no running turn and no active work (subagents, jobs, or schedules); such items show why deletion is disabled until the work ends. An archived but idle Agent that is still resident in this process is released immediately before deletion through the AgentLoop lifecycle effect labeled for that session, using the same teardown as `AgentHandle.dispose()`, after which the closed session log is removed. If that internal layout is unavailable, the plugin refuses with a restart hint instead of guessing. Restore remains available. The plugin uses the authenticated DSH Connection RPC channel `/dsh-recycle-bin` and adds no prompt or tool changes.
+Permanent deletion is intentionally restricted to archived items with no running turn and no active work (subagents, jobs, or schedules); such items show why deletion is disabled until the work ends. It requires a backend reporting `capabilities().delete === true` and implementing `reserveDeletion()`. An archived but idle Agent that is still resident in this process is released immediately before deletion through the AgentLoop lifecycle effect labeled for that session, using the same teardown as `AgentHandle.dispose()`. The plugin then takes DSH's own deletion reservation, removes archive/workspace accounting on the registry's operation chain, and asks the reservation to delete the session under its write lock. If the registry write or backend deletion fails, membership and archive order are rolled back and the reservation is released. If a required capability or internal layout is unavailable, the plugin refuses instead of guessing. Restore remains available. The plugin uses the authenticated DSH Connection RPC channel `/dsh-recycle-bin` and adds no prompt or tool changes.
 
 **Scope:** DSH archives conversations (called projects in the UI), and this plugin deletes only the chosen archived conversation's own directory under DSH session storage plus its archive/workspace session references. It never deletes a workspace folder, project sources, documents, or any local project files, and it does not touch sibling sessions in the same workspace, other workspaces, or shared attachments. Deleting an actual project folder on disk is intentionally out of scope.
+
+**Compatibility:** Migrated and verified against DeepSeek Harness `0.4.0-alpha.1` (`engines.dsh: ^0.4.0-alpha.1`). It uses DSH 0.4 workspace environments and the session-persistence deletion reservation; 0.3.x is no longer supported by this release.

@@ -3,8 +3,10 @@
  *
  * It never reads or writes the real DSH home. All data lives under the sibling
  * `demo/` directory. The `delete` phase calls the plugin's real Host service
- * (createRecycleBinService().remove) with in-memory registry/persistence
- * adapters whose location snapshots point at these synthetic files.
+ * (createRecycleBinService().remove) with in-memory adapters shaped like DSH
+ * 0.4: workspace directories come from environments, and the persistence
+ * adapter exposes the capability-gated deletion reservation that owns the
+ * synthetic session files.
  *
  * Usage:
  *   node isolation-demo.mjs setup   # create the before-state fixture
@@ -33,12 +35,25 @@ class DemoWorkspace {
   constructor({ id, title, directory, sessionIds }) {
     this.id = id;
     this.title = title;
-    this.path = directory;
+    this.defaultEnvironmentId = `env-${id}`;
+    this.directory = directory;
     this.record = { sessionIds: [...sessionIds] };
   }
   get sessionIds() { return [...this.record.sessionIds]; }
   async detachSession(sessionId) {
     this.record.sessionIds = this.record.sessionIds.filter(id => id !== sessionId);
+  }
+  async attachSession(sessionId) {
+    if (!this.record.sessionIds.includes(sessionId)) this.record.sessionIds.unshift(sessionId);
+  }
+  async insertSessionBefore(sessionId, beforeSessionId) {
+    const current = [...this.record.sessionIds];
+    if (!current.includes(sessionId)) throw new Error(`session '${sessionId}' is not in workspace '${this.id}'`);
+    if (beforeSessionId !== undefined && !current.includes(beforeSessionId)) throw new Error(`anchor '${beforeSessionId}' is missing`);
+    const without = current.filter(id => id !== sessionId);
+    const at = beforeSessionId === undefined ? without.length : without.indexOf(beforeSessionId);
+    without.splice(at, 0, sessionId);
+    this.record.sessionIds = without;
   }
 }
 
@@ -54,6 +69,13 @@ function makeAdapters() {
     pinnedSessionIds: [],
   };
   const registry = {
+    environments: {
+      mainDirectory(id) {
+        const workspace = workspaces.find(candidate => candidate.defaultEnvironmentId === id);
+        if (!workspace) throw new Error(`unknown environment '${id}'`);
+        return workspace.directory;
+      },
+    },
     list: () => workspaces,
     get archivedSessionIds() { return state.archivedSessionIds; },
     requireState: () => state,
@@ -79,7 +101,29 @@ function makeAdapters() {
   ];
   const ctx = {
     workspaceRegistry: registry,
-    sessionPersistence: { async list() { return snapshots; } },
+    sessionPersistence: {
+      async list() { return snapshots; },
+      capabilities() { return { delete: true }; },
+      async reserveDeletion(id) {
+        let state = 'held';
+        return {
+          async delete() {
+            if (state !== 'held') throw new Error(`reservation for '${id}' is already ${state}`);
+            const index = snapshots.findIndex(snapshot => snapshot.header.id === id);
+            if (index !== -1) {
+              const snapshot = snapshots[index];
+              // Simulate the JSONL backend's locked deletion of only this session directory.
+              await fs.rm(path.dirname(snapshot.location.path), { recursive: true, force: true });
+              snapshots.splice(index, 1);
+            }
+            state = 'deleted';
+          },
+          async release() {
+            if (state === 'held') state = 'released';
+          },
+        };
+      },
+    },
     sessionQuery: { async readTitleSnapshots(ids) { return ids.map(id => ({ sessionId: id, status: 'fulfilled', value: { title: { title: `Demo ${id}` } } })); } },
     get(name) { return name === 'agents' ? { get: () => undefined } : undefined; },
     async waterfall() { return []; },
@@ -94,7 +138,7 @@ function registrySnapshot(workspaces, state) {
     workspaceIds: [...state.workspaceIds],
     workspaces: Object.fromEntries(workspaces.map(workspace => [workspace.id, {
       title: workspace.title,
-      path: workspace.path,
+      path: workspace.directory,
       sessionIds: workspace.sessionIds,
     }])),
   };
@@ -261,7 +305,7 @@ async function deleteThroughPlugin() {
     '',
     '所有路径都位于 dsh-recycle-bin/verification/demo；未接触真实 ~/.dsh 或真实用户项目。',
     '本演示调用的是真实 Host 插件代码：createRecycleBinService(ctx).remove("session-demo-target")。',
-    '注册表与会话持久化为演示适配器，其 location 指向本目录中的真实合成文件。',
+    '注册表与会话持久化为 DSH 0.4 形态的演示适配器；删除预留的 delete() 只移除该目标会话目录。',
     '',
     `demoRoot: ${demoRoot}`,
     '',
@@ -271,7 +315,7 @@ async function deleteThroughPlugin() {
     `目标会话目录 session-demo-target 还存在吗？ ${targetExists ? '是' : '否（已从磁盘移除）'}`,
     `同项目兄弟会话 session-demo-sibling 还存在吗？ ${siblingExists ? '是' : '否'}`,
     `其他工作区会话 session-demo-other 还存在吗？ ${otherExists ? '是' : '否'}`,
-    `插件 staging 目录还存在吗？ ${stagingExists ? '是' : '否'}`,
+    `旧版插件 staging 目录还存在吗？ ${stagingExists ? '是' : '否'}`,
     '',
     '--- 前后整棵目录树差异 ---',
     `removed (${treeDiff.removed.length}):`,

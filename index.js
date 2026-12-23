@@ -5,8 +5,9 @@
  * small authenticated RPC channel backed by the live Workspace registry and
  * Session persistence: list archived items, restore one, or permanently remove
  * one after checking that it is archived and no longer owned by a live Agent.
+ * Permanent deletion uses DSH's own deletion reservation, so the persistence
+ * backend keeps ownership of the session's files, write locks and cleanup.
  */
-import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -26,7 +27,7 @@ export class RecycleBinError extends Error {
   }
 }
 
-/** Encode a session id exactly like dsh-session-persistence-jsonl's format helper. */
+/** Encode a session id like the legacy JSONL layout helper (kept for diagnostics and demos). */
 export function encodeSegment(raw) {
   if (raw.length === 0) throw new RecycleBinError('invalid-request', 'Session id must not be empty.');
   if (raw === '.') return '~002E';
@@ -76,28 +77,19 @@ function createSerialQueue() {
   };
 }
 
-/**
- * Convert a persistence snapshot location into a verified session-owned folder.
- * Only the folder named after the exact encoded SessionId is eligible.
- */
-function locateSessionDirectory(snapshot, sessionId) {
-  const location = snapshot?.location;
-  if (!location || location.kind !== 'jsonl' || typeof location.path !== 'string') {
-    throw new RecycleBinError('unsupported-storage', 'Permanent deletion currently requires the JSONL session store.');
-  }
-  const logPath = path.resolve(location.path);
-  const sessionDir = path.dirname(logPath);
-  const projectDir = path.dirname(sessionDir);
-  const root = path.dirname(projectDir);
-  if (path.basename(sessionDir) !== encodeSegment(sessionId) || path.dirname(root) === root) {
-    throw new RecycleBinError('unsafe-storage', 'The session storage location failed its ownership check.');
-  }
-  return { sessionDir, root };
-}
-
-/** Staging lives beside, never inside, the persistence root so DSH never lists it. */
+/** Location used by releases before 1.1.0; only read now to sweep their leftovers. */
 export function stagingRootFor(root) {
   return path.join(path.dirname(root), `.${path.basename(root)}-dsh-recycle-bin-staging`);
+}
+
+/** DSH 0.4+ lets a backend declare and perform its own locked session deletion. */
+function persistenceSupportsDeletion(persistence) {
+  if (typeof persistence?.reserveDeletion !== 'function') return false;
+  try {
+    return persistence.capabilities?.()?.delete === true;
+  } catch {
+    return false;
+  }
 }
 
 function registryInternalsAvailable(registry) {
@@ -106,10 +98,39 @@ function registryInternalsAvailable(registry) {
     && typeof registry?.requireState === 'function';
 }
 
+/** Read a Workspace's main directory from its environment (Workspace.path was removed in DSH 0.4). */
+function workspaceDirectory(registry, workspace, logger) {
+  if (!workspace) return null;
+  try {
+    return registry.environments.mainDirectory(workspace.defaultEnvironmentId);
+  } catch (error) {
+    logger?.warn?.(`[dsh-recycle-bin] could not resolve the directory for workspace '${workspace.id}': ${String(error)}`);
+    return null;
+  }
+}
+
+function sameIds(left, right) {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+async function acquireDeletionReservation(persistence, sessionId) {
+  try {
+    return await persistence.reserveDeletion(sessionId);
+  } catch (error) {
+    if (error?.name === 'SessionAlreadyOwnedError' || error?.code === 'SESSION_ALREADY_OWNED') {
+      throw new RecycleBinError(
+        'session-live',
+        'The archived session is still in use by DSH; close it or restart DSH before deleting it.',
+      );
+    }
+    throw new RecycleBinError('delete-failed', `Could not reserve the session for deletion: ${String(error)}`);
+  }
+}
+
 /**
  * Find the AgentLoop lifecycle effect that owns one live Agent.
  *
- * DSH 0.3.0-rc.4 exposes AgentHandle.dispose() only to the caller of
+ * DSH 0.4.0-alpha.1 exposes AgentHandle.dispose() only to the caller of
  * ctx.agents.resume()/create(); SessionController keeps the Agent and drops
  * the handle. AgentLoop labels its per-Agent generator effect
  * `agentLoop.scope(<sessionId>)`, and invoking that exact effect runs the
@@ -142,33 +163,81 @@ export function findAgentLifecycleEffect(ctx, sessionId) {
 }
 
 /**
- * Remove a deleted Session from archive state and Workspace accounting.
- * Runs on the registry's own operation chain so it cannot interleave with
- * archive/unarchive/delete-workspace mutations. The Workspace never exposes a
- * delete-session operation, so this uses its current in-process state owner;
- * availability is checked before anything is moved on disk.
+ * Remove archive/Workspace references, then ask the persistence reservation to
+ * delete the session while its write lock is held. This runs on the registry's
+ * operation chain so it cannot interleave with archive/unarchive mutations.
+ * DSH 0.4 still has no public "delete session from Workspace" operation, so the
+ * registry state owner is used; if backend deletion fails, both the membership
+ * and archive arrays are restored before the reservation is released.
  */
-async function removeSessionFromRegistry(registry, sessionId) {
-  const run = async () => {
-    if (!registry.archivedSessionIds.includes(sessionId)) return;
-    // Detach accounting first: the item stays archived (hidden) until its final
-    // accounting slot is gone, so the sidebar never flashes a deleted session.
-    for (const workspace of registry.list()) {
-      if (workspace.sessionIds.includes(sessionId)) await workspace.detachSession(sessionId);
+async function deleteSessionThroughRegistry(registry, reservation, sessionId, logger) {
+  return registry.enqueueOperation(async () => {
+    if (!registry.archivedSessionIds.includes(sessionId)) {
+      throw new RecycleBinError('not-archived', 'Only an archived session can be permanently deleted.');
     }
-    const state = registry.requireState();
-    const next = {
-      ...state,
-      archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
-      pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
-    };
-    await registry.setState(next);
-  };
-  if (typeof registry.enqueueOperation === 'function') await registry.enqueueOperation(run);
-  else await run();
+    const previousState = registry.requireState();
+    const memberships = [];
+    for (const workspace of registry.list()) {
+      const ids = [...workspace.sessionIds];
+      const index = ids.indexOf(sessionId);
+      if (index !== -1) memberships.push({ workspace, before: ids[index + 1] });
+    }
+
+    let changed = false;
+    try {
+      // Detach accounting first: the item stays archived (hidden) until its final
+      // accounting slot is gone, so the sidebar never flashes a deleted session.
+      for (const { workspace } of memberships) {
+        changed = true;
+        await workspace.detachSession(sessionId);
+      }
+      const state = registry.requireState();
+      await registry.setState({
+        ...state,
+        archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+        pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
+      });
+      await reservation.delete();
+    } catch (error) {
+      if (!changed) throw error;
+      const rollbackErrors = [];
+      for (const { workspace, before } of memberships) {
+        try {
+          await workspace.attachSession(sessionId);
+          await workspace.insertSessionBefore(sessionId, before);
+        } catch (rollbackError) {
+          rollbackErrors.push(String(rollbackError));
+        }
+      }
+      try {
+        const current = registry.requireState();
+        if (!sameIds(current.archivedSessionIds, previousState.archivedSessionIds)
+          || !sameIds(current.pinnedSessionIds, previousState.pinnedSessionIds)) {
+          await registry.setState({
+            ...current,
+            archivedSessionIds: [...previousState.archivedSessionIds],
+            pinnedSessionIds: [...previousState.pinnedSessionIds],
+          });
+        }
+      } catch (rollbackError) {
+        rollbackErrors.push(String(rollbackError));
+      }
+      const rolledBack = rollbackErrors.length === 0;
+      if (!rolledBack) {
+        logger?.error?.(`[dsh-recycle-bin] rollback failed for '${sessionId}': ${rollbackErrors.join('; ')}`);
+      }
+      throw new RecycleBinError(
+        'delete-failed',
+        rolledBack
+          ? `The session could not be deleted; its workspace state was restored: ${String(error)}`
+          : `The session could not be deleted and workspace state could not be fully restored: ${String(error)}`,
+        rolledBack ? { rolledBack: true } : { rolledBack: false, rollbackErrors },
+      );
+    }
+  });
 }
 
-/** Best-effort cleanup for staging folders left by an interrupted deletion. */
+/** Best-effort cleanup for legacy staging folders left by releases before 1.1.0. */
 export async function sweepStaging(ctx, logger = ctx?.logger) {
   let snapshots;
   try {
@@ -252,6 +321,7 @@ export function createRecycleBinService(ctx) {
     }
 
     const agents = ctx.get?.('agents');
+    const deletionSupported = persistenceSupportsDeletion(persistence);
     const items = await Promise.all(existingIds.map(async (sessionId) => {
       const snapshot = persisted.get(sessionId);
       const workspace = workspaceBySession.get(sessionId);
@@ -272,19 +342,16 @@ export function createRecycleBinService(ctx) {
           logger?.warn?.(`[dsh-recycle-bin] activity check failed for listing '${sessionId}': ${String(error)}`);
         }
         if (hasActiveWork) blockReason = 'running';
-        else if (agent) {
-          // An idle, activity-free resident Agent can be released through its
-          // lifecycle effect immediately before deletion.
-          blockReason = findAgentLifecycleEffect(ctx, sessionId) ? null : 'live';
-        } else if (!snapshot.location || snapshot.location.kind !== 'jsonl') {
-          blockReason = 'unsupported';
-        }
+        // An idle, activity-free resident Agent can be released through its
+        // lifecycle effect immediately before deletion.
+        else if (agent && !findAgentLifecycleEffect(ctx, sessionId)) blockReason = 'live';
+        else if (!deletionSupported) blockReason = 'unsupported';
       }
       return {
         id: sessionId,
         title: titles.get(sessionId) ?? null,
         workspaceTitle: workspace?.title ?? null,
-        workspacePath: workspace?.path ?? null,
+        workspacePath: workspaceDirectory(registry, workspace, logger),
         createdAt: snapshot.header.createdAt ?? null,
         sizeBytes: typeof snapshot.sizeBytes === 'number' ? snapshot.sizeBytes : null,
         eventCount: typeof snapshot.eventCount === 'number' ? snapshot.eventCount : null,
@@ -333,6 +400,18 @@ export function createRecycleBinService(ctx) {
       if (Array.isArray(activity) && activity.length > 0) {
         throw new RecycleBinError('session-running', 'The archived session still has active work.');
       }
+      if (!persistenceSupportsDeletion(persistence)) {
+        throw new RecycleBinError(
+          'unsupported-storage',
+          'This session storage backend does not support permanent deletion.',
+        );
+      }
+      if (!registryInternalsAvailable(registry)) {
+        throw new RecycleBinError(
+          'unsupported-storage',
+          'This DSH version does not expose the Workspace registry internals required for safe permanent deletion.',
+        );
+      }
       if (agent) {
         const release = findAgentLifecycleEffect(ctx, sessionId);
         if (!release) {
@@ -350,75 +429,32 @@ export function createRecycleBinService(ctx) {
           throw new RecycleBinError('session-live', 'The archived session is still loaded after releasing its Agent.');
         }
       }
-      if (!registryInternalsAvailable(registry)) {
-        throw new RecycleBinError('unsupported-storage', 'This DSH version does not expose the Workspace registry internals required for safe permanent deletion.');
-      }
 
-      const snapshots = await persistence.list();
-      const snapshot = snapshots.find(candidate => candidate.header.id === sessionId);
-      if (!snapshot) throw new RecycleBinError('not-found', 'The archived session log no longer exists.');
-      const location = locateSessionDirectory(snapshot, sessionId);
-      let stat;
+      // Reserve first: this takes DSH's write claim and, for a stored log, its
+      // cross-process write lock. Nothing is changed if another writer owns it.
+      const reservation = await acquireDeletionReservation(persistence, sessionId);
       try {
-        stat = await fs.lstat(location.sessionDir);
-      } catch (error) {
-        if (error?.code === 'ENOENT') stat = null;
-        else throw new RecycleBinError('delete-failed', `Cannot inspect session storage: ${String(error)}`);
-      }
-      if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) {
-        throw new RecycleBinError('unsafe-storage', 'The session storage path is not a session-owned directory.');
-      }
-
-      const stagingRoot = stagingRootFor(location.root);
-      let stagingPath = null;
-      if (stat) {
+        let snapshots;
         try {
-          await fs.mkdir(stagingRoot, { recursive: true });
-          stagingPath = path.join(stagingRoot, `${encodeSegment(sessionId)}-${randomUUID()}`);
-          await fs.rename(location.sessionDir, stagingPath);
+          snapshots = await persistence.list();
         } catch (error) {
-          throw new RecycleBinError('delete-failed', `Could not move the session log to protected staging: ${String(error)}`);
+          throw new RecycleBinError('delete-failed', `Could not read session storage before deletion: ${String(error)}`);
         }
-      }
-
-      // The confirmed item is now hidden in staging. Finish the durable registry
-      // update; on failure restore the log folder before reporting the failure.
-      try {
-        await removeSessionFromRegistry(registry, sessionId);
+        if (!snapshots.some(candidate => candidate.header.id === sessionId)) {
+          throw new RecycleBinError('not-found', 'The archived session log no longer exists.');
+        }
+        await deleteSessionThroughRegistry(registry, reservation, sessionId, logger);
       } catch (error) {
-        let rolledBack = !stagingPath;
-        if (stagingPath) {
-          try {
-            await fs.rename(stagingPath, location.sessionDir);
-            rolledBack = true;
-          } catch (rollbackError) {
-            logger?.error?.(`[dsh-recycle-bin] rollback failed for '${sessionId}': ${String(rollbackError)}`);
-          }
-        }
-        throw new RecycleBinError(
-          'delete-failed',
-          rolledBack
-            ? `Could not update the workspace registry; the session log was left intact: ${String(error)}`
-            : `The registry update failed and the session log could not be restored: ${String(error)}`,
-          { rolledBack },
-        );
-      }
-
-      let cleanupPending = false;
-      if (stagingPath) {
+        if (error instanceof RecycleBinError) throw error;
+        throw new RecycleBinError('delete-failed', `Could not delete the archived session: ${String(error)}`);
+      } finally {
         try {
-          await fs.rm(stagingPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
-          try {
-            await fs.rmdir(stagingRoot);
-          } catch {
-            // Another confirmed deletion is using the shared staging folder.
-          }
+          await reservation.release();
         } catch (error) {
-          cleanupPending = true;
-          logger?.warn?.(`[dsh-recycle-bin] session '${sessionId}' left the registry, but staging cleanup is pending: ${String(error)}`);
+          logger?.warn?.(`[dsh-recycle-bin] could not release the deletion reservation for '${sessionId}': ${String(error)}`);
         }
       }
-      return { deleted: true, sessionId, cleanupPending };
+      return { deleted: true, sessionId, cleanupPending: false };
     });
   }
 
@@ -450,7 +486,7 @@ export function createRpcHandler(ctx) {
 export function apply(ctx) {
   const handler = createRpcHandler(ctx);
   ctx.effect(() => ctx.connection.rpc.handle(CHANNEL, handler), 'dsh-recycle-bin: rpc channel');
-  // Staging folders can only exist after a previously confirmed deletion. Sweep
-  // them without delaying activation or failing the plugin if one is still locked.
+  // Sweep leftovers from releases before 1.1.0, which staged folders themselves.
+  // DSH 0.4's persistence backend now owns deletion and cleans up its own residue.
   void sweepStaging(ctx).catch(error => ctx.logger?.warn?.(`[dsh-recycle-bin] startup sweep failed: ${String(error)}`));
 }

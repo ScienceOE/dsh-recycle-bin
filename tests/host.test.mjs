@@ -10,32 +10,52 @@ import {
 class FakeWorkspace {
   constructor(fields) {
     this.id = fields.id;
-    this.path = fields.path;
     this.title = fields.title;
+    this.defaultEnvironmentId = `env-${fields.id}`;
+    this.directory = fields.directory;
     this.record = { sessionIds: [...fields.sessionIds] };
   }
   get sessionIds() { return [...this.record.sessionIds]; }
   async detachSession(id) {
     this.record.sessionIds = this.record.sessionIds.filter(value => value !== id);
   }
+  async attachSession(id) {
+    if (!this.record.sessionIds.includes(id)) this.record.sessionIds.unshift(id);
+  }
+  async insertSessionBefore(id, beforeId) {
+    const current = [...this.record.sessionIds];
+    if (!current.includes(id)) throw new Error(`session '${id}' is not in workspace '${this.id}'`);
+    if (beforeId !== undefined && !current.includes(beforeId)) throw new Error(`anchor '${beforeId}' is not in workspace '${this.id}'`);
+    const without = current.filter(value => value !== id);
+    const at = beforeId === undefined ? without.length : without.indexOf(beforeId);
+    without.splice(at, 0, id);
+    this.record.sessionIds = without;
+  }
 }
 
 function makeRegistry({ archived, workspaces, failState = false }) {
-  const state = {
+  let state = {
     initialized: true,
     workspaceIds: workspaces.map(workspace => workspace.id),
     archivedSessionIds: [...archived],
     pinnedSessionIds: [],
   };
+  const environments = new Map(workspaces.map(workspace => [workspace.defaultEnvironmentId, workspace.directory]));
   return {
-    state,
+    get state() { return state; },
+    environments: {
+      mainDirectory(id) {
+        if (!environments.has(id)) throw new Error(`unknown environment '${id}'`);
+        return environments.get(id);
+      },
+    },
     list: () => workspaces,
     get archivedSessionIds() { return state.archivedSessionIds; },
     get pinnedSessionIds() { return state.pinnedSessionIds; },
     requireState: () => state,
     async setState(next) {
       if (failState) throw new Error('simulated registry write failure');
-      Object.assign(state, next);
+      state = { ...next };
     },
     async enqueueOperation(operation) { return operation(); },
     async unarchiveSession(id) {
@@ -45,23 +65,86 @@ function makeRegistry({ archived, workspaces, failState = false }) {
   };
 }
 
-function makeFixture({ archived, titles = {}, agents = {}, failState = false, archiveMissingInStore = false } = {}) {
+function makePersistence(snapshots, { deleteSupported = true, reserveError = null, deleteError = null } = {}) {
+  const state = {
+    deleteSupported,
+    reserveError,
+    deleteError,
+    reservations: new Map(),
+    reserveCalls: [],
+    releaseCalls: [],
+    deleteCalls: [],
+    activeWriters: new Set(),
+  };
+  const persistence = {
+    async list() { return snapshots; },
+    capabilities() { return { delete: state.deleteSupported }; },
+    async reserveDeletion(id) {
+      state.reserveCalls.push(id);
+      if (state.reserveError) throw state.reserveError;
+      if (!state.deleteSupported) {
+        const error = new Error(`session '${id}' deletion is unsupported by this backend`);
+        error.code = 'SESSION_DELETE_UNSUPPORTED';
+        throw error;
+      }
+      if (state.activeWriters.has(id) || state.reservations.has(id)) {
+        const error = new Error(`session '${id}' is already owned by an active write handle`);
+        error.name = 'SessionAlreadyOwnedError';
+        throw error;
+      }
+      const reservation = {
+        state: 'held',
+        async delete() {
+          if (reservation.state !== 'held') throw new Error(`reservation for '${id}' is already ${reservation.state}`);
+          state.deleteCalls.push(id);
+          if (state.deleteError) throw state.deleteError;
+          const index = snapshots.findIndex(snapshot => snapshot.header.id === id);
+          if (index !== -1) {
+            const snapshot = snapshots[index];
+            if (snapshot.location?.kind === 'jsonl') {
+              await fs.rm(path.dirname(snapshot.location.path), { recursive: true, force: true });
+            }
+            snapshots.splice(index, 1);
+          }
+          reservation.state = 'deleted';
+          state.reservations.delete(id);
+        },
+        async release() {
+          state.releaseCalls.push(id);
+          if (reservation.state === 'held') {
+            reservation.state = 'released';
+            state.reservations.delete(id);
+          }
+        },
+      };
+      reservation[Symbol.asyncDispose] = () => reservation.release();
+      state.reservations.set(id, reservation);
+      return reservation;
+    },
+  };
+  return { persistence, state };
+}
+
+function makeFixture({
+  archived, titles = {}, agents = {}, failState = false, deleteSupported = true, reserveError = null, deleteError = null,
+} = {}) {
   const root = path.join(os.tmpdir(), `dsh-recycle-bin-test-${process.pid}-${Math.random().toString(36).slice(2)}`);
   const sessions = path.join(root, 'sessions');
   const workspaceRoot = path.join(root, 'work');
   const workspace = new FakeWorkspace({
-    id: 'ws-1', title: 'Project Alpha', path: workspaceRoot, sessionIds: [...archived],
+    id: 'ws-1', title: 'Project Alpha', directory: workspaceRoot, sessionIds: [...archived],
   });
-  const secondWorkspace = new FakeWorkspace({ id: 'ws-2', title: 'Project Beta', path: path.join(root, 'other'), sessionIds: ['keep-me'] });
+  const secondWorkspace = new FakeWorkspace({ id: 'ws-2', title: 'Project Beta', directory: path.join(root, 'other'), sessionIds: ['keep-me'] });
   const registry = makeRegistry({ archived, workspaces: [workspace, secondWorkspace], failState });
   const snapshots = [];
+  const { persistence, state: persistenceState } = makePersistence(snapshots, { deleteSupported, reserveError, deleteError });
   const logger = { warnings: [], errors: [], warn(message) { this.warnings.push(String(message)); }, error(message) { this.errors.push(String(message)); } };
   const agentsLookup = {
     get(id) { return agents[id]; },
   };
   const ctx = {
     workspaceRegistry: registry,
-    sessionPersistence: { async list() { return snapshots; } },
+    sessionPersistence: persistence,
     sessionQuery: {
       async readTitleSnapshots(ids) {
         return ids.map(id => titles[id] === undefined
@@ -73,7 +156,9 @@ function makeFixture({ archived, titles = {}, agents = {}, failState = false, ar
     async waterfall() { return []; },
     logger,
   };
-  return { root, sessions, workspaceRoot, workspace, secondWorkspace, registry, snapshots, ctx, logger, archiveMissingInStore };
+  return {
+    root, sessions, workspaceRoot, workspace, secondWorkspace, registry, snapshots, ctx, logger, persistence, persistenceState,
+  };
 }
 
 async function seedSession(fixture, id, { cwd, createdAt = 1_700_000_000_000, file = 'session.v4.jsonl.zstd' } = {}) {
@@ -119,7 +204,7 @@ test('encodeSegment keeps ids stable and escapes unsafe code units', () => {
   assert.equal(encodeSegment('..'), '~002E~002E');
 });
 
-test('listArchived shows existing archived items newest-archived first with title and live state', async () => {
+test('listArchived reads the workspace main directory from DSH 0.4 environments and shows live state', async () => {
   const fixture = makeFixture({
     archived: ['session-old', 'session-live', 'session-running', 'session-missing', 'session-new'],
     titles: { 'session-old': '旧项目', 'session-new': '新项目' },
@@ -139,6 +224,7 @@ test('listArchived shows existing archived items newest-archived first with titl
     assert.equal(byId['session-new'].title, '新项目');
     assert.equal(byId['session-new'].workspaceTitle, 'Project Alpha');
     assert.equal(byId['session-new'].workspacePath, fixture.workspaceRoot);
+    assert.equal('path' in fixture.workspace, false, 'the removed Workspace.path field is not required');
     assert.equal(byId['session-new'].canDelete, true);
     assert.equal(byId['session-new'].blockReason, null);
     assert.equal(byId['session-running'].blockReason, 'running');
@@ -160,14 +246,16 @@ test('delete releases an idle resident archived Agent through its lifecycle effe
     const effect = () => {
       agents.delete('session-live');
       sessions.delete('session-live');
+      fixture.persistenceState.activeWriters.delete('session-live');
     };
-    effect[Symbol('meta')] = { label: 'agentLoop.scope(session-live)', children: [] };
+    effect[Symbol.for('cordis.effect')] = { label: 'agentLoop.scope(session-live)', children: [] };
     const unrelated = () => {};
-    unrelated[Symbol('meta')] = { label: 'agentLoop.scope(session-other)', children: [] };
+    unrelated[Symbol.for('cordis.effect')] = { label: 'agentLoop.scope(session-other)', children: [] };
+    fixture.persistenceState.activeWriters.add('session-live');
     fixture.ctx.get = (name) => {
       if (name === 'agents') return { get: id => agents.get(id) };
       if (name === 'sessions') return { get: id => sessions.get(id) };
-      if (name === 'agentLoop') return { ctx: { fiber: { _disposables: [unrelated, effect] } } };
+      if (name === 'agentLoop') return { runtime: { ctx: { fiber: { _disposables: [unrelated, effect] } } } };
       return undefined;
     };
 
@@ -180,6 +268,8 @@ test('delete releases an idle resident archived Agent through its lifecycle effe
     const result = await service.remove('session-live');
     assert.equal(result.deleted, true);
     assert.equal(agents.has('session-live'), false);
+    assert.deepEqual(fixture.persistenceState.reserveCalls, ['session-live']);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, ['session-live']);
     await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
     assert.deepEqual(fixture.registry.archivedSessionIds, []);
   } finally {
@@ -198,7 +288,7 @@ test('delete refuses a live archived session when DSH provides no lifecycle effe
     ]);
     fixture.ctx.get = (name) => {
       if (name === 'agents') return { get: id => agents.get(id) };
-      if (name === 'agentLoop') return { ctx: { fiber: { _disposables: [] } } };
+      if (name === 'agentLoop') return { runtime: { ctx: { fiber: { _disposables: [] } } } };
       return undefined;
     };
     fixture.ctx.waterfall = async (_event, request) => (
@@ -316,7 +406,7 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
     fixture.secondWorkspace.record.sessionIds = ['session-other', 'keep-me'];
     const target = await seedSession(fixture, 'session-delete');
     const sibling = await seedSession(fixture, 'session-sibling');
-    const other = await seedSession(fixture, 'session-other', { cwd: fixture.secondWorkspace.path });
+    const other = await seedSession(fixture, 'session-other', { cwd: fixture.secondWorkspace.directory });
 
     // Session-owned extra artifacts (not only the main log) belong to the target.
     await fs.mkdir(path.join(target.sessionDir, 'nested'), { recursive: true });
@@ -326,8 +416,8 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
     await fs.mkdir(path.join(fixture.workspaceRoot, 'src'), { recursive: true });
     await fs.writeFile(path.join(fixture.workspaceRoot, 'README.project.md'), 'Project Alpha source of truth');
     await fs.writeFile(path.join(fixture.workspaceRoot, 'src', 'main.js'), 'export const answer = 42;\\n');
-    await fs.mkdir(fixture.secondWorkspace.path, { recursive: true });
-    await fs.writeFile(path.join(fixture.secondWorkspace.path, 'keep.txt'), 'Project Beta data');
+    await fs.mkdir(fixture.secondWorkspace.directory, { recursive: true });
+    await fs.writeFile(path.join(fixture.secondWorkspace.directory, 'keep.txt'), 'Project Beta data');
     await fs.writeFile(path.join(fixture.root, 'outside-workspace.txt'), 'unrelated file outside both workspaces');
 
     const before = await snapshotTree(fixture.root);
@@ -335,6 +425,9 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
     const service = createRecycleBinService(fixture.ctx);
     const result = await service.remove('session-delete');
     assert.deepEqual(result, { deleted: true, sessionId: 'session-delete', cleanupPending: false });
+    assert.deepEqual(fixture.persistenceState.reserveCalls, ['session-delete']);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, ['session-delete']);
+    assert.equal(fixture.persistenceState.reservations.size, 0, 'the backend deletion reservation is released');
 
     // Compare the complete fixture tree: only the chosen session-owned subtree may vanish.
     const after = await snapshotTree(fixture.root);
@@ -348,13 +441,13 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
     // Explicit assertions for the important survivors (also keep failures readable).
     assert.equal(await fs.readFile(path.join(fixture.workspaceRoot, 'README.project.md'), 'utf8'), 'Project Alpha source of truth');
     assert.equal(await fs.readFile(path.join(fixture.workspaceRoot, 'src', 'main.js'), 'utf8'), 'export const answer = 42;\\n');
-    assert.equal(await fs.readFile(path.join(fixture.secondWorkspace.path, 'keep.txt'), 'utf8'), 'Project Beta data');
+    assert.equal(await fs.readFile(path.join(fixture.secondWorkspace.directory, 'keep.txt'), 'utf8'), 'Project Beta data');
     assert.equal(await fs.readFile(sibling.logPath, 'utf8'), 'fake log for session-sibling');
     assert.equal(await fs.readFile(other.logPath, 'utf8'), 'fake log for session-other');
     await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
     assert.equal((await fs.stat(target.projectDir)).isDirectory(), true, 'the containing project log folder remains');
     assert.equal((await fs.stat(fixture.workspaceRoot)).isDirectory(), true, 'the user workspace folder remains');
-    assert.equal((await fs.stat(fixture.secondWorkspace.path)).isDirectory(), true, 'the unrelated workspace remains');
+    assert.equal((await fs.stat(fixture.secondWorkspace.directory)).isDirectory(), true, 'the unrelated workspace remains');
 
     // Registry cleanup filters exactly one SessionId and leaves every other identity/order intact.
     assert.deepEqual(fixture.registry.archivedSessionIds, ['session-sibling', 'session-other']);
@@ -368,69 +461,78 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
   }
 });
 
-test('a tampered persistence location cannot redirect deletion onto workspace files or a sibling session', async () => {
-  const fixture = makeFixture({ archived: ['session-target'] });
+test('delete refuses backends without the DSH deletion capability and never reserves or touches storage', async () => {
+  const fixture = makeFixture({ archived: ['session-other'], deleteSupported: false });
   try {
-    fixture.workspace.record.sessionIds = ['session-target', 'session-sibling'];
-    const target = await seedSession(fixture, 'session-target');
-    const sibling = await seedSession(fixture, 'session-sibling');
-    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
-    await fs.writeFile(path.join(fixture.workspaceRoot, 'important-project-file.txt'), 'must never be deleted');
+    const target = await seedSession(fixture, 'session-other');
     const service = createRecycleBinService(fixture.ctx);
-
-    // Corrupt/malicious metadata that points at a project file.
-    target.snapshot.location = { kind: 'jsonl', path: path.join(fixture.workspaceRoot, 'important-project-file.txt') };
-    await assert.rejects(service.remove('session-target'), error => error instanceof RecycleBinError && error.code === 'unsafe-storage');
-    assert.equal(await fs.readFile(path.join(fixture.workspaceRoot, 'important-project-file.txt'), 'utf8'), 'must never be deleted');
-    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-target');
-
-    // Corrupt/malicious metadata that points at another session's log in the same project.
-    target.snapshot.location = { kind: 'jsonl', path: sibling.logPath };
-    await assert.rejects(service.remove('session-target'), error => error instanceof RecycleBinError && error.code === 'unsafe-storage');
-    assert.equal(await fs.readFile(sibling.logPath, 'utf8'), 'fake log for session-sibling');
-    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-target');
-    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-target']);
-    assert.deepEqual(fixture.workspace.sessionIds, ['session-target', 'session-sibling']);
+    const listed = await service.listArchived();
+    assert.equal(listed.items[0].blockReason, 'unsupported');
+    assert.equal(listed.items[0].canDelete, false);
+    await assert.rejects(
+      service.remove('session-other'),
+      error => error instanceof RecycleBinError && error.code === 'unsupported-storage',
+    );
+    assert.deepEqual(fixture.persistenceState.reserveCalls, []);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, []);
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-other');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-other']);
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }
 });
 
-test('a symlinked or junctioned session path is refused and its external target is not touched', async (t) => {
-  const fixture = makeFixture({ archived: ['session-link'] });
+test('delete reports a backend session still owned by another writer as session-live without deleting it', async () => {
+  const fixture = makeFixture({ archived: ['session-owned'] });
   try {
-    fixture.workspace.record.sessionIds = ['session-link'];
-    const projectDir = path.join(fixture.sessions, `--${encodeSegment(fixture.workspaceRoot)}--`);
-    await fs.mkdir(projectDir, { recursive: true });
-    const preciousDir = path.join(fixture.root, 'precious-external-data');
-    const preciousFile = path.join(preciousDir, 'do-not-delete.txt');
-    await fs.mkdir(preciousDir, { recursive: true });
-    await fs.writeFile(preciousFile, 'external data outside session storage');
-    const sessionDir = path.join(projectDir, 'session-link');
-    try {
-      await fs.symlink(preciousDir, sessionDir, process.platform === 'win32' ? 'junction' : 'dir');
-    } catch (error) {
-      if (error.code === 'EPERM' || error.code === 'EACCES' || error.code === 'ENOSYS') {
-        t.skip(`directory links are unavailable in this environment: ${error.code}`);
-        return;
-      }
-      throw error;
-    }
-    fixture.snapshots.push({
-      header: { id: 'session-link', version: 4, createdAt: 1_700_000_000_000, cwd: fixture.workspaceRoot, isSeeded: false },
-      location: { kind: 'jsonl', path: path.join(sessionDir, 'session.v4.jsonl.zstd') },
-    });
+    const target = await seedSession(fixture, 'session-owned');
+    fixture.persistenceState.activeWriters.add('session-owned');
     const service = createRecycleBinService(fixture.ctx);
-    await assert.rejects(service.remove('session-link'), error => error instanceof RecycleBinError && error.code === 'unsafe-storage');
-    assert.equal(await fs.readFile(preciousFile, 'utf8'), 'external data outside session storage');
-    assert.equal((await fs.lstat(sessionDir)).isSymbolicLink(), true, 'the link itself is left untouched after refusal');
-    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-link']);
+    await assert.rejects(
+      service.remove('session-owned'),
+      error => error instanceof RecycleBinError && error.code === 'session-live',
+    );
+    assert.deepEqual(fixture.persistenceState.reserveCalls, ['session-owned']);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, []);
+    assert.deepEqual(fixture.persistenceState.releaseCalls, []);
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-owned');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-owned']);
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-owned']);
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }
 });
 
-test('delete rolls the log folder back and leaves archive state intact when registry write fails', async () => {
+test('delete rolls membership and archive state back and releases the reservation when backend deletion fails', async () => {
+  const fixture = makeFixture({ archived: ['session-keep', 'session-fail', 'session-tail'] });
+  try {
+    const keep = await seedSession(fixture, 'session-keep');
+    const target = await seedSession(fixture, 'session-fail');
+    const tail = await seedSession(fixture, 'session-tail');
+    fixture.registry.state.pinnedSessionIds = ['some-other-pin'];
+    fixture.persistenceState.deleteError = new Error('simulated backend rename failure');
+    const service = createRecycleBinService(fixture.ctx);
+    await assert.rejects(service.remove('session-fail'), error => (
+      error instanceof RecycleBinError
+      && error.code === 'delete-failed'
+      && error.details.rolledBack === true
+    ));
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-keep', 'session-fail', 'session-tail'], 'original membership position is restored');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-keep', 'session-fail', 'session-tail'], 'original archive order is restored');
+    assert.deepEqual(fixture.registry.state.pinnedSessionIds, ['some-other-pin']);
+    assert.deepEqual(fixture.persistenceState.reserveCalls, ['session-fail']);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, ['session-fail']);
+    assert.deepEqual(fixture.persistenceState.releaseCalls, ['session-fail']);
+    assert.equal(fixture.persistenceState.reservations.size, 0);
+    assert.equal(await fs.readFile(keep.logPath, 'utf8'), 'fake log for session-keep');
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-fail');
+    assert.equal(await fs.readFile(tail.logPath, 'utf8'), 'fake log for session-tail');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('delete rolls workspace membership back and never deletes storage when the registry write fails', async () => {
   const fixture = makeFixture({ archived: ['session-fail'], failState: true });
   try {
     const target = await seedSession(fixture, 'session-fail');
@@ -442,6 +544,11 @@ test('delete rolls the log folder back and leaves archive state intact when regi
     assert.equal((await fs.stat(target.sessionDir)).isDirectory(), true);
     assert.deepEqual(fixture.registry.archivedSessionIds, ['session-fail']);
     assert.deepEqual(fixture.registry.state.archivedSessionIds, ['session-fail']);
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-fail'], 'workspace membership is restored');
+    assert.deepEqual(fixture.persistenceState.reserveCalls, ['session-fail']);
+    assert.deepEqual(fixture.persistenceState.deleteCalls, []);
+    assert.deepEqual(fixture.persistenceState.releaseCalls, ['session-fail']);
+    assert.equal(fixture.persistenceState.reservations.size, 0);
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }
@@ -470,7 +577,7 @@ test('RPC handler maps cancellation and unsupported storage safely', async () =>
   const fixture = makeFixture({ archived: ['session-other'] });
   try {
     const target = await seedSession(fixture, 'session-other');
-    target.snapshot.location = { kind: 'sqlite', path: path.join(fixture.root, 'other.db') };
+    fixture.persistenceState.deleteSupported = false;
     const handler = createRpcHandler(fixture.ctx);
     const listed = await handler('list', {}, undefined);
     assert.equal(listed.ok, true);
@@ -480,6 +587,7 @@ test('RPC handler maps cancellation and unsupported storage safely', async () =>
     assert.equal(deleted.ok, false);
     assert.equal(deleted.error.code, 'unsupported-storage');
     assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-other');
+    assert.deepEqual(fixture.persistenceState.reserveCalls, []);
 
     const aborted = new AbortController();
     aborted.abort();
