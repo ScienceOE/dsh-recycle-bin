@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Recycle bin",
+    "description": "Adds a Recycle bin entry to the left sidebar. It lists archived DeepSeek Harness projects (sessions), supports searching and restoring them, and permanently deletes an archived item and its session records after confirmation. Workspace folders, local files, and shared attachments are not deleted. Only archived items can be deleted; items that are still running or have active work (turns, subagents, background jobs, or schedules) are refused until that work ends."
+  }
+}
