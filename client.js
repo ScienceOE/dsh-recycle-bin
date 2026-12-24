@@ -66,6 +66,7 @@ window.__ModuleLoader__.load({
       toastDeletedClean: '已永久删除「{title}」：{files} 个新建文件、{dirs} 个新建空目录已清理。',
       toastDeletedKept: '已永久删除「{title}」并清理 {files} 个新建文件；另有 {kept} 个已修改的生成物被保留。',
       toastDeletedPending: '「{title}」的会话已删除，但有 {count} 项新建成果未能清理，插件会在下次启动时重试。',
+      toastStoragePending: '「{title}」的会话已从 DSH 移除，但清理会话日志的暂存残留未完成，插件会在下次启动时重试。',
       toastRestoreFailed: '无法还原「{title}」：{reason}',
       toastDeleteFailed: '无法永久删除「{title}」：{reason}',
       toastPreviewFailed: '无法读取「{title}」的新建文件清单：{reason}',
@@ -143,6 +144,7 @@ window.__ModuleLoader__.load({
       toastDeletedClean: 'Permanently deleted “{title}” and cleaned {files} new file(s) and {dirs} new empty director(y/ies).',
       toastDeletedKept: 'Permanently deleted “{title}” and cleaned {files} new file(s); {kept} modified generated file(s) were preserved.',
       toastDeletedPending: 'Deleted the conversation for “{title}”, but {count} new item(s) could not be cleaned yet. The plugin will retry at the next startup.',
+      toastStoragePending: 'Removed “{title}” from DSH, but its staged session-log residue could not be cleaned yet. The plugin will retry at the next startup.',
       toastRestoreFailed: 'Could not restore “{title}”: {reason}',
       toastDeleteFailed: 'Could not permanently delete “{title}”: {reason}',
       toastPreviewFailed: 'Could not read the new-file list for “{title}”: {reason}',
@@ -954,6 +956,8 @@ window.__ModuleLoader__.load({
                 kind: 'error',
                 text: fmt(t('toastDeletedPending'), { title, count: failedItems || 1 }),
               });
+            } else if (result.value && result.value.storageCleanupPending) {
+              setToast({ kind: 'error', text: fmt(t('toastStoragePending'), { title }) });
             } else if (cleanup && cleanup.tracked) {
               setToast({
                 kind: 'success',

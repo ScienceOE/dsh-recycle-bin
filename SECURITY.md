@@ -4,9 +4,10 @@
 
 | Version | Supported |
 | --- | --- |
+| `1.3.x` | ✅ (DSH 0.3.0-rc.4 and 0.4.0-alpha.1) |
 | `1.2.x` | ✅ |
 | `1.1.x` | ✅ (records only; no generated-file cleanup) |
-| `<= 1.0.x` | ❌ (DSH 0.3 only) |
+| `<= 1.0.x` | ❌ (DSH 0.3 only, records only) |
 
 ## Reporting a vulnerability
 
@@ -20,8 +21,9 @@ Include the plugin version, DSH version and operating system, affected storage b
 - Deletion is restricted to archived sessions without active work. The Host RPC channel is authenticated and registered through DSH's Connection service; the Client does not call filesystem APIs directly.
 - Generated-file cleanup requires an `inspect` preview token bound to the candidate paths and SHA-256 hashes. Missing or stale confirmation is refused before the session backend is reserved. Files are rechecked immediately before `unlink`; directories are only removed with non-recursive `rmdir` when empty. A failed removal remains pending for verified retry. `tools/pre-execute`, `agent/turn-stopping`, and `agent/disposed` listeners only read workspace metadata and write the plugin's own manifest.
 - Tracking starts when the updated Host observes a live turn. It cannot attribute files from untracked historical sessions, files outside observed working directories, or artifacts hidden by an incomplete scan. The preview surfaces untracked states and scan gaps. If a session backend or registry deletion fails, workspace files are not modified. If file cleanup fails after the session was deleted, the manifest and partial-result flags are kept until retry or operator review.
-- Deletion is delegated to DSH's capability-gated `sessionPersistence.reserveDeletion()` API. On unsupported backends the operation is refused.
+- On DSH 0.4, deletion is delegated to DSH's capability-gated `sessionPersistence.reserveDeletion()` API. On unsupported backends the operation is refused.
+- On DSH 0.3.0-rc.4 the JSONL backend has no native deletion API. After archive/activity checks, confirmation-token verification, and releasing an idle resident Agent, the plugin accepts only a JSONL snapshot whose exact encoded-session folder name matches and is a non-symlink directory. It first acquires DSH's own cross-process write ownership through `persistence.open(sessionId, 'write')`; if another writer already owns the session, deletion is refused as `session-live` without touching storage. While holding that ownership, it renames the single folder into plugin-owned hidden staging on the same volume and updates archive/membership/pin references through the registry operation chain. A registry update failure restores the folder and references before ownership is released; no generated file is deleted in that failure path. After a successful update the plugin releases ownership and removes the staged folder. If that removal fails, the hidden residue is reported and retried at startup from plugin-named staging directories under `DSH_HOME` and current persistence roots.
 - The plugin currently uses two private DSH integration points for operations without a public alternative: workspace registry state/operation chain and the AgentLoop per-session lifecycle effect used to release an idle resident Agent. Both are capability-checked and fail closed. A DSH update can make deletion unavailable; restore remains available. Report suspected bypasses privately.
-- Version 1.1.x retains a startup sweep for staging directories left by 1.0.0. It is not part of the current deletion path.
+- Version 1.3.x uses the staging sweep as the retry path for its DSH 0.3 deletion protocol; under DSH 0.4 it only removes pre-1.1.0 leftovers. It matches dedicated hidden `-dsh-recycle-bin-staging` directories and never touches workspace content.
 
 Never include real `~/.dsh` data, workspace paths, session identifiers, or access tokens in a report or screenshot.

@@ -11,13 +11,14 @@ permissions:
 
 jobs:
   test:
-    name: Test (${{ matrix.os }})
+    name: Test (${{ matrix.os }}, DSH ${{ matrix.dsh-version }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        dsh-version: [0.3.0-rc.4, 0.4.0-alpha.1]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -31,9 +32,9 @@ jobs:
         run: npm test
 
       - name: Install pinned DSH CLI for real-service integration
-        run: npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.1
+        run: npm install --no-save --package-lock=false @deepseek-ai/dsh@${{ matrix.dsh-version }}
 
-      - name: Run integration test against real DSH 0.4
+      - name: Run integration test against real DSH ${{ matrix.dsh-version }}
         run: npm run test:integration
 
       - name: Verify npm package contents

@@ -10,11 +10,11 @@ const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 test('package metadata is ready for a public MIT release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
-  assert.equal(manifest.version, '1.2.0');
+  assert.equal(manifest.version, '1.3.0');
   assert.equal(manifest.license, 'MIT');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');
-  assert.equal(manifest.engines?.dsh, '^0.4.0-alpha.1');
+  assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1');
   assert.equal(manifest.repository?.url, 'git+https://github.com/ScienceOE/dsh-recycle-bin.git');
   assert.ok(manifest.files.includes('tracking.js'));
 

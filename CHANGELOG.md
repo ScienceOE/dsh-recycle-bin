@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2026-12-24
+
+### Added
+
+- Restored compatibility with DSH `0.3.0-rc.4` (the npm `latest` channel) while keeping DSH `0.4.0-alpha.1` support. Both versions retain new-file tracking, preview-token confirmation, byte-identical rechecks, and linked cleanup of only unmodified Agent-created files and emptied new directories.
+- Runtime-selected session deletion protocol. DSH 0.4 keeps the persistence backend's `reserveDeletion()` path. DSH 0.3.0-rc.4's JSONL backend has no native deletion API, so the guarded staging fallback verifies the archived session's exact JSONL folder, holds DSH's own cross-process write ownership through `persistence.open(sessionId, 'write')`, renames only that folder under plugin-owned hidden staging, removes registry references on the operation chain, and restores the folder and references if that update fails. Generated files are still untouched until session deletion succeeds.
+- DSH 0.3 staging cleanup retry from `DSH_HOME` even after the last stored session has left persistence; a separate storage-residue notification distinguishes a failed staging removal from failed generated-file cleanup.
+- Six additional Host tests cover the DSH 0.3 path: byte-level isolation, generated-file confirmation and cleanup, registry-failure restoration, refusal of unsupported or mislocated snapshots, refusal when another DSH writer owns the session, and startup discovery of staging residue under `DSH_HOME` when no snapshots remain. A listener-wiring test covers baseline capture and root attribution. Real integration now runs the same 36 assertions against both DSH versions; CI runs both on Ubuntu and Windows.
+
+### Changed
+
+- `engines.dsh` is now `^0.3.0-rc.4 || ^0.4.0-alpha.1`; package version is `1.3.0`.
+- Workspace directories resolve through `Workspace.path` on DSH 0.3 and `workspaceRegistry.environments.mainDirectory()` on DSH 0.4.
+- `DSH_BIN` for the integration runner may now point to a JavaScript entry point (such as `lib/bin.js`) as well as a launcher. The runner reports the actual DSH version and the integration driver records its deletion protocol.
+- Documentation states the upstream channel status accurately: no non-prerelease DSH was published when `1.3.0` shipped; `latest` is `0.3.0-rc.4` and `alpha` is `0.4.0-alpha.1`. Both are tested, and later stable releases on those SemVer lines remain to be retested when published.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

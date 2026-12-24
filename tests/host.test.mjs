@@ -126,8 +126,40 @@ function makePersistence(snapshots, { deleteSupported = true, reserveError = nul
   return { persistence, state };
 }
 
+/** DSH 0.3.0-rc.4 JSONL surface: no capabilities() and no reserveDeletion(). */
+function makeLegacyPersistence(snapshots) {
+  const state = { legacy: true, activeWriters: new Set(), openCalls: [], closeCalls: [] };
+  return {
+    persistence: {
+      async list() { return snapshots; },
+      async open(id, access) {
+        state.openCalls.push({ id, access });
+        if (state.activeWriters.has(id)) {
+          const error = new Error(`session '${id}' is already owned by an active write handle`);
+          error.name = 'SessionAlreadyOwnedError';
+          throw error;
+        }
+        state.activeWriters.add(id);
+        let closed = false;
+        return {
+          id,
+          access,
+          async close() {
+            if (closed) return;
+            closed = true;
+            state.closeCalls.push(id);
+            state.activeWriters.delete(id);
+          },
+        };
+      },
+    },
+    state,
+  };
+}
+
 function makeFixture({
   archived, titles = {}, agents = {}, failState = false, deleteSupported = true, reserveError = null, deleteError = null,
+  legacy = false,
 } = {}) {
   // Canonicalize the existing temp ancestor: Windows CI exposes it as an 8.3
   // alias (RUNNER~1), while the tracker records canonical real paths.
@@ -139,8 +171,18 @@ function makeFixture({
   });
   const secondWorkspace = new FakeWorkspace({ id: 'ws-2', title: 'Project Beta', directory: path.join(root, 'other'), sessionIds: ['keep-me'] });
   const registry = makeRegistry({ archived, workspaces: [workspace, secondWorkspace], failState });
+  if (legacy) {
+    // DSH 0.3 exposes the canonical workspace path as Workspace.path and has
+    // no environments service; the 0.4 path remains intentionally absent.
+    for (const item of [workspace, secondWorkspace]) {
+      Object.defineProperty(item, 'path', { get() { return this.directory; }, enumerable: true });
+    }
+    delete registry.environments;
+  }
   const snapshots = [];
-  const { persistence, state: persistenceState } = makePersistence(snapshots, { deleteSupported, reserveError, deleteError });
+  const { persistence, state: persistenceState } = legacy
+    ? makeLegacyPersistence(snapshots)
+    : makePersistence(snapshots, { deleteSupported, reserveError, deleteError });
   const logger = { warnings: [], errors: [], warn(message) { this.warnings.push(String(message)); }, error(message) { this.errors.push(String(message)); } };
   const agentsLookup = {
     get(id) { return agents[id]; },
@@ -721,6 +763,201 @@ test('RPC handler maps cancellation and unsupported storage safely', async () =>
   }
 });
 
+test('DSH 0.3 fallback reads Workspace.path and deletes only the verified JSONL session through guarded staging', async () => {
+  const fixture = makeFixture({ archived: ['session-keep', 'session-delete'], legacy: true });
+  try {
+    fixture.workspace.record.sessionIds = ['session-keep', 'session-delete'];
+    const keep = await seedSession(fixture, 'session-keep');
+    const target = await seedSession(fixture, 'session-delete');
+    await fs.mkdir(path.join(target.sessionDir, 'nested'), { recursive: true });
+    await fs.writeFile(path.join(target.sessionDir, 'nested', 'checkpoint.bin'), Buffer.from([0, 1, 2, 255]));
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const source = path.join(fixture.workspaceRoot, 'source.txt');
+    await fs.writeFile(source, 'original workspace file');
+    const stagingRoot = stagingRootFor(fixture.sessions);
+    const before = await snapshotTree(fixture.root);
+    const service = createRecycleBinService(fixture.ctx);
+
+    const listed = await service.listArchived();
+    assert.equal(listed.items.find(item => item.id === 'session-delete').workspacePath, fixture.workspaceRoot);
+    assert.equal(listed.items.find(item => item.id === 'session-delete').canDelete, true);
+    assert.equal(listed.items.find(item => item.id === 'session-delete').blockReason, null);
+
+    const result = await service.remove('session-delete');
+    assert.deepEqual(result, { deleted: true, sessionId: 'session-delete', cleanupPending: false });
+    assert.deepEqual(fixture.persistenceState.openCalls, [{ id: 'session-delete', access: 'write' }]);
+    assert.deepEqual(fixture.persistenceState.closeCalls, ['session-delete']);
+    assert.equal(fixture.persistenceState.activeWriters.size, 0);
+    await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
+    assert.equal(await fs.readFile(keep.logPath, 'utf8'), 'fake log for session-keep');
+    assert.equal(await fs.readFile(source, 'utf8'), 'original workspace file');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-keep']);
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-keep']);
+    assert.deepEqual(fixture.secondWorkspace.sessionIds, ['keep-me']);
+    await assert.rejects(fs.stat(stagingRoot), error => error.code === 'ENOENT');
+    assert.equal((await fs.stat(target.projectDir)).isDirectory(), true, 'the shared project log folder remains');
+
+    // Only the chosen session's own subtree disappears; all other bytes remain.
+    const after = await snapshotTree(fixture.root);
+    const expected = {};
+    const targetPrefix = path.relative(fixture.root, target.sessionDir) + path.sep;
+    for (const [relative, value] of Object.entries(before)) {
+      if (relative === path.relative(fixture.root, target.sessionDir) || relative.startsWith(targetPrefix)) continue;
+      expected[relative] = value;
+    }
+    assert.deepEqual(after, expected);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.3 fallback requires the artifact preview token and cleans new files only after session deletion', async () => {
+  const fixture = makeFixture({ archived: ['session-legacy-clean'], legacy: true });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const existing = path.join(fixture.workspaceRoot, 'index.html');
+    await fs.writeFile(existing, 'pre-existing page — must survive');
+    const target = await seedSession(fixture, 'session-legacy-clean');
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-legacy-clean', ownerId: 'session-legacy-clean', cwd: fixture.workspaceRoot });
+    const page = path.join(fixture.workspaceRoot, 'generated.html');
+    const assets = path.join(fixture.workspaceRoot, 'generated-assets');
+    const css = path.join(assets, 'page.css');
+    await fs.writeFile(page, '<h1>generated on the 0.3 fallback path</h1>');
+    await fs.mkdir(assets);
+    await fs.writeFile(css, 'body { color: #123; }');
+    await tracker.finishTurn({ agentId: 'session-legacy-clean', turn: 1 });
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+    const preview = await service.inspect('session-legacy-clean');
+    assert.equal(preview.tracked, true);
+    assert.deepEqual(preview.files.map(file => file.path).sort(), [page, css].sort());
+    assert.deepEqual(preview.directories, [assets]);
+    const stagingRoot = stagingRootFor(fixture.sessions);
+
+    await assert.rejects(
+      service.remove('session-legacy-clean'),
+      error => error instanceof RecycleBinError
+        && error.code === 'confirmation-required'
+        && error.details.artifacts.token === preview.token,
+    );
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-legacy-clean');
+    assert.equal(await fs.readFile(page, 'utf8'), '<h1>generated on the 0.3 fallback path</h1>');
+    await assert.rejects(fs.stat(stagingRoot), error => error.code === 'ENOENT');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-legacy-clean']);
+
+    const result = await service.remove('session-legacy-clean', { confirmationToken: preview.token });
+    assert.equal(result.deleted, true);
+    assert.equal(result.cleanupPending, false);
+    assert.equal(result.storageCleanupPending, undefined);
+    assert.deepEqual(fixture.persistenceState.openCalls, [{ id: 'session-legacy-clean', access: 'write' }]);
+    assert.deepEqual(fixture.persistenceState.closeCalls, ['session-legacy-clean']);
+    assert.equal(fixture.persistenceState.activeWriters.size, 0);
+    assert.equal(result.cleanup.tracked, true);
+    assert.deepEqual(result.cleanup.deletedFiles.sort(), [page, css].sort());
+    assert.deepEqual(result.cleanup.deletedDirectories, [assets]);
+    assert.equal(await fs.readFile(existing, 'utf8'), 'pre-existing page — must survive');
+    await assert.rejects(fs.stat(page), error => error.code === 'ENOENT');
+    await assert.rejects(fs.stat(assets), error => error.code === 'ENOENT');
+    await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
+    assert.deepEqual(fixture.registry.archivedSessionIds, []);
+    assert.deepEqual(fixture.workspace.sessionIds, []);
+    assert.equal((await tracker.summary('session-legacy-clean')).tracked, false);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.3 fallback restores the staged session and keeps generated files when the registry update fails', async () => {
+  const fixture = makeFixture({ archived: ['session-legacy-fail'], legacy: true, failState: true });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const target = await seedSession(fixture, 'session-legacy-fail');
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-legacy-fail', ownerId: 'session-legacy-fail', cwd: fixture.workspaceRoot });
+    const page = path.join(fixture.workspaceRoot, 'must-stay.html');
+    await fs.writeFile(page, 'agent output survives failed session deletion');
+    await tracker.finishTurn({ agentId: 'session-legacy-fail', turn: 1 });
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+    const preview = await service.inspect('session-legacy-fail');
+    await assert.rejects(
+      service.remove('session-legacy-fail', { confirmationToken: preview.token }),
+      error => error instanceof RecycleBinError
+        && error.code === 'delete-failed'
+        && error.details.rolledBack === true,
+    );
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-legacy-fail');
+    assert.equal((await fs.stat(target.sessionDir)).isDirectory(), true);
+    assert.equal(await fs.readFile(page, 'utf8'), 'agent output survives failed session deletion');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-legacy-fail']);
+    assert.deepEqual(fixture.registry.state.archivedSessionIds, ['session-legacy-fail']);
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-legacy-fail']);
+    assert.equal((await tracker.summary('session-legacy-fail')).recordedFiles, 1);
+    assert.equal((await service.inspect('session-legacy-fail')).token, preview.token);
+    assert.deepEqual(fixture.persistenceState.closeCalls, ['session-legacy-fail']);
+    assert.equal(fixture.persistenceState.activeWriters.size, 0);
+    await assert.rejects(fs.stat(stagingRootFor(fixture.sessions)), error => error.code === 'ENOENT');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.3 fallback refuses unsupported or mislocated snapshots without moving or deleting storage', async () => {
+  const fixture = makeFixture({ archived: ['session-legacy-other'], legacy: true });
+  try {
+    const target = await seedSession(fixture, 'session-legacy-other');
+    const originalLocation = { ...target.snapshot.location };
+    target.snapshot.location = { kind: 'sqlite' };
+    const service = createRecycleBinService(fixture.ctx);
+    const listed = await service.listArchived();
+    assert.equal(listed.items[0].canDelete, false);
+    assert.equal(listed.items[0].blockReason, 'unsupported');
+    await assert.rejects(
+      service.remove('session-legacy-other'),
+      error => error instanceof RecycleBinError && error.code === 'unsupported-storage',
+    );
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-legacy-other');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-legacy-other']);
+    await assert.rejects(fs.stat(stagingRootFor(fixture.sessions)), error => error.code === 'ENOENT');
+
+    target.snapshot.location = { kind: 'jsonl', path: path.join(fixture.root, 'outside', 'not-the-session-id', 'fake.log') };
+    await fs.mkdir(path.dirname(target.snapshot.location.path), { recursive: true });
+    await fs.writeFile(target.snapshot.location.path, 'unrelated data');
+    await assert.rejects(
+      service.remove('session-legacy-other'),
+      error => error instanceof RecycleBinError && error.code === 'unsafe-storage',
+    );
+    assert.equal(await fs.readFile(target.snapshot.location.path, 'utf8'), 'unrelated data');
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-legacy-other');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-legacy-other']);
+    await assert.rejects(fs.stat(stagingRootFor(fixture.sessions)), error => error.code === 'ENOENT');
+    target.snapshot.location = originalLocation;
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.3 fallback refuses a session already owned by another writer without moving or deleting anything', async () => {
+  const fixture = makeFixture({ archived: ['session-legacy-owned'], legacy: true });
+  try {
+    const target = await seedSession(fixture, 'session-legacy-owned');
+    fixture.persistenceState.activeWriters.add('session-legacy-owned');
+    const service = createRecycleBinService(fixture.ctx);
+    await assert.rejects(
+      service.remove('session-legacy-owned'),
+      error => error instanceof RecycleBinError && error.code === 'session-live',
+    );
+    assert.deepEqual(fixture.persistenceState.openCalls, [{ id: 'session-legacy-owned', access: 'write' }]);
+    assert.deepEqual(fixture.persistenceState.closeCalls, [], 'the plugin must not release another writer’s ownership');
+    assert.equal(fixture.persistenceState.activeWriters.has('session-legacy-owned'), true);
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-legacy-owned');
+    assert.deepEqual(fixture.registry.archivedSessionIds, ['session-legacy-owned']);
+    assert.deepEqual(fixture.workspace.sessionIds, ['session-legacy-owned']);
+    await assert.rejects(fs.stat(stagingRootFor(fixture.sessions)), error => error.code === 'ENOENT');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test('sweepStaging removes only leftovers in the plugin staging folder', async () => {
   const fixture = makeFixture({ archived: ['session-keep'] });
   try {
@@ -740,6 +977,26 @@ test('sweepStaging removes only leftovers in the plugin staging folder', async (
     assert.equal(await fs.readFile(keep.logPath, 'utf8'), 'fake log for session-keep');
     assert.equal(await fs.readFile(path.join(siblingStagingLookalike, 'precious.txt'), 'utf8'), 'keep');
     assert.equal(await fs.readFile(workspaceFile, 'utf8'), 'workspace content');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('sweepStaging finds DSH 0.3 leftovers under DSH_HOME even after the last session is gone', async () => {
+  const fixture = makeFixture({ archived: [], legacy: true });
+  try {
+    const stagingRoot = stagingRootFor(fixture.sessions);
+    const leftover = path.join(stagingRoot, 'session-last-00000000-0000-4000-8000-000000000000');
+    await fs.mkdir(leftover, { recursive: true });
+    await fs.writeFile(path.join(leftover, 'session.v4.jsonl.zstd'), 'orphaned session data');
+    const unrelated = path.join(fixture.root, '.keep-other-data');
+    await fs.mkdir(unrelated, { recursive: true });
+    await fs.writeFile(path.join(unrelated, 'important.txt'), 'must not be touched');
+
+    await sweepStaging(fixture.ctx, fixture.logger, { dshHome: fixture.root });
+    await assert.rejects(fs.stat(leftover), error => error.code === 'ENOENT');
+    await assert.rejects(fs.stat(stagingRoot), error => error.code === 'ENOENT');
+    assert.equal(await fs.readFile(path.join(unrelated, 'important.txt'), 'utf8'), 'must not be touched');
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }

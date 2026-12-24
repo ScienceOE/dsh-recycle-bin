@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GeneratedArtifactTracker, hashFile } from '../tracking.js';
+import { GeneratedArtifactTracker, hashFile, installArtifactTracking } from '../tracking.js';
 
 async function fixture(t, options = {}) {
   // GitHub's Windows runner hands Node an 8.3 temp alias (RUNNER~1); the
@@ -197,4 +197,49 @@ test('a failed generated-file removal is reported as pending and retried by a la
   assert.deepEqual(swept, { retried: 1, remaining: 0 });
   await assert.rejects(fs.stat(page), { code: 'ENOENT' });
   assert.equal((await restarted.summary('session-a')).tracked, false);
+});
+
+test('Host listeners capture a subagent baseline before its tool and attribute the new file to the root conversation', async (t) => {
+  const { workspace, stateDir } = await fixture(t);
+  await fs.writeFile(path.join(workspace, 'existing.html'), 'pre-existing');
+  const handlers = new Map();
+  let disposeTracker;
+  const rootAgent = { id: 'root-session' };
+  const childAgent = { id: 'child-agent', session: { id: 'child-session' }, status: 'running' };
+  const ctx = {
+    logger: { warn() {} },
+    on(event, handler) {
+      handlers.set(event, handler);
+      return () => {};
+    },
+    effect(factory) {
+      disposeTracker = factory();
+      return () => {};
+    },
+    get(name) {
+      if (name === 'workingDirectory') return { get: session => session === childAgent.session ? workspace : undefined };
+      if (name === 'subagents') return { rootOf: agent => agent === childAgent ? rootAgent : agent };
+      return undefined;
+    },
+  };
+  const tracker = installArtifactTracking(ctx, { stateDir });
+  t.after(() => disposeTracker?.());
+  assert.deepEqual([...handlers.keys()].sort(), ['agent/disposed', 'agent/turn-stopping', 'tools/pre-execute']);
+
+  let nextCalled = false;
+  const decision = await handlers.get('tools/pre-execute')({ agent: childAgent, host: undefined }, async () => {
+    nextCalled = true;
+    return { kind: 'allow' };
+  });
+  assert.equal(nextCalled, true);
+  assert.deepEqual(decision, { kind: 'allow' });
+  const generated = path.join(workspace, 'report.html');
+  await fs.writeFile(generated, 'created by the child agent during the observed turn');
+  await handlers.get('agent/turn-stopping')({ agent: childAgent, turn: 1 });
+
+  const plan = await tracker.plan('root-session');
+  assert.equal(plan.tracked, true);
+  assert.deepEqual(plan.files.map(file => file.path), [generated]);
+  assert.equal((await tracker.plan('child-session')).tracked, false, 'child output is not a separate root manifest');
+  assert.equal((await tracker.summary('root-session')).recordedFiles, 1);
 });
