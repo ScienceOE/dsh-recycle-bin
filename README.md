@@ -7,7 +7,7 @@
 
 ![回收站面板：隔离 DSH 实例中的合成归档数据](docs/screenshots/recycle-bin-panel.png)
 
-> 截图来自隔离的 DSH `0.4.0-alpha.1` 实例和 `@scienceoe/dsh-recycle-bin@1.1.0`，使用合成归档数据，不包含任何真实用户会话或路径。
+> 截图来自隔离的 DSH `0.4.0-alpha.1` 实例中的本插件界面，使用合成归档数据，不包含任何真实用户会话或路径。`1.1.1` 仅将 npm scope 调整为发布账号并升级版本号，界面与 `1.1.0` 相同。
 
 ## 功能
 
@@ -23,10 +23,10 @@
 
 ### 从 npm 安装
 
-包名为 [`@scienceoe/dsh-recycle-bin`](https://www.npmjs.com/package/@scienceoe/dsh-recycle-bin)。发布到 npm 后，可在 DSH 的插件管理页面选择添加插件并输入该包名，或调用插件管理工具：
+包名为 [`@jingwei12/dsh-recycle-bin`](https://www.npmjs.com/package/@jingwei12/dsh-recycle-bin)。可在 DSH 的插件管理页面选择添加插件并输入该包名，或调用插件管理工具：
 
 ```json
-{ "action": "install_bundle", "target": "@scienceoe/dsh-recycle-bin" }
+{ "action": "install_bundle", "target": "@jingwei12/dsh-recycle-bin" }
 ```
 
 ### 从源码或离线包安装
@@ -69,7 +69,7 @@
 | `1.1.x` 声明的范围 | `^0.4.0-alpha.1` | 仅 `0.4.0-alpha.1` 经过实测；DSH 预发布 API 可能继续变化 |
 | `1.0.x` | `0.3.0-rc.4` | 旧版本，不支持当前 DSH 0.4 |
 
-`1.1.0` 使用 DSH 0.4 的 `workspaceRegistry.environments.mainDirectory()` 和 `sessionPersistence.reserveDeletion()` 正式删除预留。插件仍有两处依赖 DSH 内部结构以完成 DSH 尚未公开提供的操作：工作区注册表的操作链/状态写入，以及 AgentLoop 的按会话生命周期 effect；它们都有运行时能力检查并保守失败。若升级后删除不可用，请先使用「还原」，不要手工删除 DSH 存储文件。
+`1.1.x` 使用 DSH 0.4 的 `workspaceRegistry.environments.mainDirectory()` 和 `sessionPersistence.reserveDeletion()` 正式删除预留。插件仍有两处依赖 DSH 内部结构以完成 DSH 尚未公开提供的操作：工作区注册表的操作链/状态写入，以及 AgentLoop 的按会话生命周期 effect；它们都有运行时能力检查并保守失败。若升级后删除不可用，请先使用「还原」，不要手工删除 DSH 存储文件。
 
 ## 验证与截图
 
@@ -130,7 +130,7 @@ A community plugin for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) 
 
 Requires **DSH `0.4.0-alpha.1`** (`engines.dsh: ^0.4.0-alpha.1`); DSH 0.3.x is not supported by 1.1.x.
 
-After the package is published to npm, add `@scienceoe/dsh-recycle-bin` from DSH's plugin manager (or `install_bundle` with that package spec). For source installs, point the plugin manager at the absolute package directory or at an extracted `npm pack` tarball and enable row `dsh-recycle-bin`.
+Install `@jingwei12/dsh-recycle-bin` from DSH's plugin manager (or `install_bundle` with that package spec). For source installs, point the plugin manager at the absolute package directory or at an extracted `npm pack` tarball and enable row `dsh-recycle-bin`.
 
 ## Safety and compatibility
 

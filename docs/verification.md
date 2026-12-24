@@ -1,6 +1,6 @@
-# 1.1.0 验证记录与截图
+# 1.1.1 验证记录与截图
 
-本页材料生成于 **2026-12-24**，对应 `@scienceoe/dsh-recycle-bin@1.1.0` 和 DeepSeek Harness `0.4.0-alpha.1`。所有界面截图、会话、工作区和文件均为隔离环境中的合成数据，不包含真实用户会话、路径或凭证。
+本页材料生成于 **2026-12-24**，对应当前公开包 `@jingwei12/dsh-recycle-bin@1.1.1` 和 DeepSeek Harness `0.4.0-alpha.1`。所有界面截图、会话、工作区和文件均为隔离环境中的合成数据，不包含真实用户会话、路径或凭证。`1.1.1` 仅调整 npm scope 与版本号，功能和界面与验证时使用的 `1.1.0` 代码一致。
 
 ## 界面截图
 
@@ -8,7 +8,7 @@
 
 ![隔离 DSH 中的回收站面板](screenshots/recycle-bin-panel.png)
 
-在独立的临时 `DSH_HOME` 中初始化 stock Web profile，以本地链接挂载改名为 `@scienceoe/dsh-recycle-bin` 的插件，由真实 `workspaceRegistry` 和 JSONL `sessionPersistence` 创建 3 个合成工作区及归档会话，再通过无头 Chrome 打开该隔离实例。截图展示了插件 Client 在 DSH 0.4 中实际注册的侧栏入口、真实工作区环境路径、标题、搜索框与操作按钮。
+在独立的临时 `DSH_HOME` 中初始化 stock Web profile，以本地链接挂载本插件，由真实 `workspaceRegistry` 和 JSONL `sessionPersistence` 创建 3 个合成工作区及归档会话，再通过无头 Chrome 打开该隔离实例。截图展示了插件 Client 在 DSH 0.4 中实际注册的侧栏入口、真实工作区环境路径、标题、搜索框与操作按钮。
 
 ### 永久删除确认
 

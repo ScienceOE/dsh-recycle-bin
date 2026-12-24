@@ -1,4 +1,4 @@
 - insert:
     - id: dsh-recycle-bin
-      name: '@scienceoe/dsh-recycle-bin'
+      name: '@jingwei12/dsh-recycle-bin'
       config: {}

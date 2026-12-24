@@ -3,11 +3,17 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] - 2026-12-24
+
+### Fixed
+
+- Align the npm package scope with the publishing account: the package is now `@jingwei12/dsh-recycle-bin`. Runtime behavior and the DSH 0.4 compatibility are unchanged.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
 
-- Public package identity `@scienceoe/dsh-recycle-bin`, repository metadata, and MIT license.
+- Public repository metadata and MIT license (the npm publication scope was finalized in 1.1.1).
 - Reproducible real-DSH integration test using an isolated temporary `DSH_HOME`, actual DSH 0.4 workspace registry, and actual JSONL session persistence.
 - GitHub Actions CI on Ubuntu and Windows: unit tests, real-DSH integration test against pinned `@deepseek-ai/dsh@0.4.0-alpha.1`, and `npm pack --dry-run`.
 - Installation, compatibility, security, contribution, and release-verification documentation.

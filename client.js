@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@scienceoe/dsh-recycle-bin',
+  id: '@jingwei12/dsh-recycle-bin',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
