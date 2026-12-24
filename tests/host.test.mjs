@@ -131,7 +131,7 @@ function makeFixture({
 } = {}) {
   // Canonicalize the existing temp ancestor: Windows CI exposes it as an 8.3
   // alias (RUNNER~1), while the tracker records canonical real paths.
-  const root = path.join(realpathSync(os.tmpdir()), `dsh-recycle-bin-test-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const root = path.join(realpathSync.native(os.tmpdir()), `dsh-recycle-bin-test-${process.pid}-${Math.random().toString(36).slice(2)}`);
   const sessions = path.join(root, 'sessions');
   const workspaceRoot = path.join(root, 'work');
   const workspace = new FakeWorkspace({
