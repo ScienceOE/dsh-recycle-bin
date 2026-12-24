@@ -444,7 +444,9 @@ window.__ModuleLoader__.load({
 @media (hover: hover) { .dsh-rb-searchClear:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); } }
 .dsh-rb-stat { flex: none; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* Reset the UA list indent; the 16px bleed aligns row icons with the title icon and search edge. */
 .dsh-rb-list {
+  margin: 0 -16px; padding: 0; list-style: none;
   overflow: hidden; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
 }
@@ -496,6 +498,7 @@ window.__ModuleLoader__.load({
 
 .dsh-rb-loadingHint { margin: 0 0 10px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
 .dsh-rb-skeleton {
+  margin: 0 -16px;
   overflow: hidden; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1);
 }
 .dsh-rb-skRow { display: flex; align-items: center; gap: 14px; padding: 18px 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
@@ -560,7 +563,7 @@ window.__ModuleLoader__.load({
 @media (max-width: 720px) {
   .dsh-rb-row { flex-wrap: wrap; gap: 12px; }
   .dsh-rb-rowBody { flex-basis: calc(100% - 56px); }
-  .dsh-rb-rowActions { width: 100%; padding-left: 54px; justify-content: flex-start; }
+  .dsh-rb-rowActions { box-sizing: border-box; width: 100%; padding-left: 54px; justify-content: flex-start; }
   .dsh-rb-skActions { display: none; }
 }
 @media (max-width: 520px) {
