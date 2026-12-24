@@ -1,6 +1,6 @@
 {
   "name": "@jingwei12/dsh-recycle-bin",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "A recycle bin for archived DeepSeek Harness projects, with restore, permanent deletion, and linked cleanup of newly created local files.",
   "license": "MIT",
   "author": "ScienceOE",

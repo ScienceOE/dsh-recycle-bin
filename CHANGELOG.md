@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.4] - 2026-12-24
+
+### Documentation accuracy
+
+- Audited both language guides against the implementation and corrected earlier statements that were stronger than the code. Tracking gaps are recorded only within turns the plugin actually observed, when a baseline or turn-end scan exceeds the configured entry limit or a directory cannot be read or scanned; completely unobserved periods do not reliably create a gap and are not reconstructed.
+- Clarified that confirmation tokens are deterministic digests of a preview plan with no time-based TTL. Whenever the freshly computed plan still contains files or directories to remove, a missing or mismatched token requires re-review. If every previewed candidate has disappeared or become retained so none remain, artifact confirmation is no longer required, the old token is not compared, and only the conversation is deleted.
+- Described manifest metadata accurately: paths, sizes, timestamps, content hashes, filesystem identity fields, observed roots, turn attribution, retention reasons, completed turns, and retained, pending-retry, or gap status are stored; file contents are not.
+- Replaced unconditional rollback wording with the actual best-effort behavior. DSH 0.4 membership/archive restoration and DSH 0.3 directory/reference restoration can partially fail and are reported as incomplete rollback; reservation/write-handle release failures are logged. In these failure paths tracked-artifact cleanup never starts, so generated files remain untouched.
+- Distinguished tracked-artifact cleanup (`unlink` on confirmed regular files and `rmdir` on empty tracked directories) from DSH 0.3's separate verified staging cleanup, which uses recursive `fs.rm` only on the plugin's own staged conversation directory or sweep entries.
+- Corrected the DSH 0.3 UI regression wording: cancelling kept four files awaiting deletion and two tracked new directories; the directories were removed only after becoming empty. The tracked-directory retry behavior on file or directory removal failures is also stated explicitly.
+- Verification-record and screenshot links in both READMEs now use absolute GitHub URLs, so the npm-rendered README does not depend on `verification/` or a browsable directory being shipped in the tarball. Other relative documentation links point only to files included in the package. English phrasing was polished and spelling made consistently American (`synchronization`, `behavior`, `artifacts`).
+- Updated the verification-board summary and its rendered screenshot to say that registry rollback is attempted and reported, that tracked-artifact cleanup never starts on those failure paths, and that a mismatched preview token is refused while the refreshed plan still has cleanup candidates, rather than expiring on a timer.
+
+### Documentation tests and packaging
+
+- Added a third test to `tests/manifest.test.mjs`, for **43 tests** total. The documentation-contract test checks relative link targets exist and are included in the npm package, repository `blob`/`tree` links resolve locally, heading anchors match GitHub-style slugs, every code fence is closed, the JSON block parses, PowerShell commands include both DSH versions, table rows have three columns with a valid separator, and key technical facts remain present in both languages.
+- Package version is `1.3.4`. The GitHub-only `1.3.3` release was never published to npm because this accuracy audit completed first; runtime files (`index.js`, `client.js`, `tracking.js`, locale, bundle configuration) are unchanged from verified `1.3.1`.
+
 ## [1.3.3] - 2026-12-24
 
 ### Documentation

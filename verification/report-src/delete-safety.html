@@ -73,9 +73,9 @@
   <div class="flow">
     <div class="step"><span class="num">1</span><h2>核对清理预览</h2><p>只接受已归档且没有活动工作的会话。<span class="mono">inspect</span> 列出新建 HTML/CSS，并用路径与 SHA-256 生成确认令牌。</p></div>
     <div class="arrow">→</div>
-    <div class="step"><span class="num">2</span><h2>按版本取得写所有权</h2><p>缺少或过期的确认令牌在改动前被拒绝。DSH 0.4 须报告 <span class="mono">capabilities().delete === true</span>；0.3 以 JSONL 写句柄取得内核锁。</p><div class="code mono">0.4 reserveDeletion(id)<br>0.3 open(id, 'write')</div></div>
+    <div class="step"><span class="num">2</span><h2>按版本取得写所有权</h2><p>刷新后的计划仍有待删候选时，缺失或不匹配的确认令牌在改动前被拒绝。DSH 0.4 须报告 <span class="mono">capabilities().delete === true</span>；0.3 以 JSONL 写句柄取得内核锁。</p><div class="code mono">0.4 reserveDeletion(id)<br>0.3 open(id, 'write')</div></div>
     <div class="arrow">→</div>
-    <div class="step"><span class="num">3</span><h2>清理注册表引用</h2><p>在工作区注册表的操作链内移除会话归属、归档项与 pin；失败则按原顺序回滚。</p></div>
+    <div class="step"><span class="num">3</span><h2>尝试清理注册表引用</h2><p>在工作区注册表的操作链内移除会话归属、归档项与 pin；失败则尝试恢复原状态并报告回滚结果。</p></div>
     <div class="arrow">→</div>
     <div class="step hot"><span class="num">4</span><h2>按版本删除会话存储</h2><p>DSH 0.4 由后端持锁删除；0.3 只在写所有权下把经归属校验的单个会话目录移入保护性暂存。</p><div class="code mono">0.4 reservation.delete()<br>0.3 rename(sessionDir → staging) → rm</div></div>
     <div class="arrow">→</div>
@@ -120,14 +120,14 @@ workspace files
   integration-generated.html      <span class="gone">追踪的新建文件 · 已删除</span>
   integration-assets/page.css     <span class="gone">追踪的新建文件 · 已删除</span>
   integration-assets/             <span class="gone">新目录已清空 · rmdir 移除</span></div>
-      <p class="note"><b>1.3.1：42 项单元、客户端行为与包清单测试通过</b>，其中新增 6 项覆盖删除提交后才刷新、刷新拒绝/同步抛错仍成功、0.3 无 API 安全跳过、删除失败不刷新、面板卸载期间提交仍刷新；原有故障注入继续覆盖写所有权占用与释放、注册表失败恢复、暂存归属拒绝、预览令牌过期、跨实例清单、扫描缺口与失败重试等。</p>
+      <p class="note"><b>1.3.1：42 项单元、客户端行为与包清单测试通过</b>，其中新增 6 项覆盖删除提交后才刷新、刷新拒绝/同步抛错仍成功、0.3 无 API 安全跳过、删除失败不刷新、面板卸载期间提交仍刷新；原有故障注入继续覆盖写所有权占用与释放、注册表失败恢复、暂存归属拒绝、仍有候选时预览变化会使旧令牌被拒绝、跨实例清单、扫描缺口与失败重试等。</p>
     </section>
   </div>
 
   <div class="risks">
     <div class="risk"><b>已验证的 DSH 渠道</b><span class="mono">0.3.0-rc.4（latest）</span><br><span class="mono">0.4.0-alpha.1（alpha）</span><br>上游尚无正式稳定版；其他预发布构建未逐个实测。</div>
     <div class="risk"><b>删除边界</b><span>清理会话、已记录且仍保持原文的新建工作区文件及空目录；原有文件、后来修改的生成物、DSH 共享附件和外部副作用不清理。</span></div>
-    <div class="risk"><b>安全失败</b><span>不支持删除、被其他 writer 占用或缺少内部能力时明确拒绝；0.3 注册表更新失败会恢复会话目录及归档成员顺序，并且不触碰新建文件。</span></div>
+    <div class="risk"><b>安全失败</b><span>不支持删除、被其他 writer 占用或缺少内部能力时明确拒绝；0.3 注册表更新失败会尝试恢复会话目录与归档成员顺序并报告回滚结果；无论恢复是否完整，都不会开始清理已追踪的新建成果。</span></div>
     <div class="risk"><b>1.3.1 冷删除真实界面对照</b><span>DSH 0.4：1.3.0 删除成功后出现「未分组」残影；打包的 1.3.1 在同一页面、仅 1 次导航下无残影，工作区与兄弟会话保留。0.3 实际删除成功且无浏览器错误或警告。孤立投影缓存留给上游处理。</span></div>
   </div>
 

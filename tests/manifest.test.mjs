@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 test('package metadata is ready for a public MIT release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
-  assert.equal(manifest.version, '1.3.3');
+  assert.equal(manifest.version, '1.3.4');
   assert.equal(manifest.license, 'MIT');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');
@@ -99,4 +100,96 @@ test('bundle patch, Client module, and README language split use the published p
   };
   assert.deepEqual(structure(rootReadme), structure(chineseReadme), 'English and Chinese guides must keep the same complete structure');
   assert.ok(rootReadme.trim().split(/\s+/).length > 3000, 'English README must remain a full guide rather than a condensed summary');
+});
+
+test('README documentation contracts stay accurate, well-formed, and link only to existing or packaged targets', async () => {
+  const manifest = JSON.parse(await read('package.json'));
+  const docs = {
+    'README.md': (await read('README.md')).replaceAll('\r\n', '\n'),
+    'docs/README.zh-CN.md': (await read('docs/README.zh-CN.md')).replaceAll('\r\n', '\n'),
+  };
+
+  const escapeRegExp = part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const isPackaged = (relative) => manifest.files.some((pattern) => {
+    // npm always includes the package manifest, root README, and named LICENSE.
+    if (['package.json', 'README.md', 'LICENSE'].includes(relative)) return true;
+    if (!pattern.includes('*')) return pattern === relative;
+    const wildcard = new RegExp(`^${pattern.split('*').map(escapeRegExp).join('[^/]+')}$`);
+    return wildcard.test(relative);
+  });
+  const linkTargets = text => [...text.matchAll(/!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(match => match[1]);
+  const slugOf = heading => heading.trim().toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s+/g, '-');
+  const anchorsOf = text => new Set(text.match(/^#{1,6} (.+)$/gm).map(line => slugOf(line.replace(/^#{1,6} /, ''))));
+  const docsByRepoPath = new Map(Object.entries(docs));
+
+  for (const [repoPath, text] of Object.entries(docs)) {
+    const baseDir = path.posix.dirname(repoPath);
+    for (const rawTarget of linkTargets(text)) {
+      const repositoryLink = rawTarget.match(/^https:\/\/github\.com\/ScienceOE\/dsh-recycle-bin\/(?:blob|tree)\/main\/(.+)$/);
+      if (repositoryLink) {
+        const target = decodeURIComponent(repositoryLink[1]);
+        assert.ok(existsSync(path.join(root, target)), `${repoPath}: GitHub link target ${target} must exist on main`);
+        continue;
+      }
+      if (/^(https?:|mailto:)/.test(rawTarget)) continue;
+      const [rawPath, rawAnchor] = rawTarget.split('#');
+      const targetPath = rawPath
+        ? path.posix.normalize(path.posix.join(baseDir, rawPath))
+        : repoPath;
+      assert.ok(existsSync(path.join(root, targetPath)), `${repoPath}: relative link target ${rawTarget} must exist`);
+      assert.ok(isPackaged(targetPath), `${repoPath}: relative link target ${targetPath} must be included in the npm package or be an absolute GitHub URL`);
+      if (rawAnchor) {
+        const anchor = decodeURIComponent(rawAnchor);
+        const targetText = docsByRepoPath.get(targetPath);
+        assert.ok(targetText, `${repoPath}: internal anchor #${anchor} should target a checked README page`);
+        assert.ok(anchorsOf(targetText).has(anchor), `${repoPath}: anchor #${anchor} must match a heading slug in ${targetPath}`);
+      }
+    }
+  }
+
+  const fencePattern = /^```([^\n]*)\n([\s\S]*?)^```[ \t]*$/gm;
+  for (const [repoPath, text] of Object.entries(docs)) {
+    const fences = [...text.matchAll(fencePattern)];
+    assert.equal((text.match(/^```/gm) || []).length, fences.length * 2, `${repoPath}: every code fence must be closed`);
+    assert.deepEqual(fences.map(fence => fence[1]), ['json', 'powershell', 'powershell'], `${repoPath}: expected JSON and PowerShell examples`);
+    assert.deepEqual(JSON.parse(fences[0][2]), { action: 'install_bundle', target: '@jingwei12/dsh-recycle-bin' });
+    for (const command of ['npm test', 'npm run check', 'npm run test:integration', 'npm pack --dry-run']) {
+      assert.ok(fences[1][2].includes(command), `${repoPath}: development block must include ${command}`);
+    }
+    for (const version of ['@deepseek-ai/dsh@0.3.0-rc.4', '@deepseek-ai/dsh@0.4.0-alpha.1']) {
+      assert.ok(fences[2][2].includes(`npm install --no-save --package-lock=false ${version}`), `${repoPath}: integration setup must include ${version}`);
+      assert.ok(fences[2][2].includes('npm run test:integration'), `${repoPath}: integration setup must run the suite`);
+    }
+
+    const tableLines = text.split('\n').filter(line => line.startsWith('|'));
+    assert.equal(tableLines.length, 9, `${repoPath}: compatibility table should have a header, separator, and seven rows`);
+    const cells = line => line.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim());
+    const rows = tableLines.map(cells);
+    assert.ok(rows.every(row => row.length === 3), `${repoPath}: compatibility table rows must all have three columns`);
+    assert.ok(rows[1].every(cell => /^:?-{3,}:?$/.test(cell)), `${repoPath}: compatibility table needs a valid Markdown separator row`);
+    assert.deepEqual(rows.slice(2).map(row => row[0].replace(/[^0-9.x]/g, '')).slice(0, 2), ['1.3.1', '1.3.1']);
+  }
+
+  const required = {
+    'README.md': [
+      `\`${manifest.version}\``, '^0.3.0-rc.4 || ^0.4.0-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1',
+      'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
+      '43 tests', 'deterministic digest', 'no time-based TTL', 'Tracked-artifact cleanup', 'recursive `fs.rm`',
+      'filesystem identity fields', 'incomplete rollback', 'best-effort', 'did not observe at all', 'do not reliably produce a gap record',
+      'Whenever the freshly computed plan still contains files or directories to remove', 'no artifact confirmation is required',
+      'are trademarks of their respective owners',
+    ],
+    'docs/README.zh-CN.md': [
+      `\`${manifest.version}\``, '^0.3.0-rc.4 || ^0.4.0-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1',
+      'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
+      '43 项', '确定性摘要', '没有 TTL', '已追踪成果的清理', '递归 `fs.rm`', '文件系统身份字段', '回滚不完整', '尽力而为',
+      '只要刷新后的计划仍包含待删文件或目录', '则不再需要生成物确认',
+      '完全未观察到的时段', '不能可靠地产生缺口记录',
+    ],
+  };
+  for (const [repoPath, phrases] of Object.entries(required)) {
+    for (const phrase of phrases) assert.ok(docs[repoPath].includes(phrase), `${repoPath}: missing documented contract: ${phrase}`);
+  }
 });
