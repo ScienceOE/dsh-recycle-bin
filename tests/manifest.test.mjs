@@ -30,8 +30,9 @@ test('bundle patch, Client module, and README language split use the published p
   const manifest = JSON.parse(await read('package.json'));
   const patch = await read(manifest.dsh.bundle.patch);
   const client = await read('client.js');
-  const rootReadme = await read('README.md');
-  const chineseReadme = await read('docs/README.zh-CN.md');
+  // Checkout line endings may be LF or CRLF depending on the platform.
+  const rootReadme = (await read('README.md')).replaceAll('\r\n', '\n');
+  const chineseReadme = (await read('docs/README.zh-CN.md')).replaceAll('\r\n', '\n');
   assert.match(patch, new RegExp(`name:\\s*['"]${manifest.name.replace('/', '\\/')}['"]`));
   assert.match(client, new RegExp(`id:\\s*['"]${manifest.name.replace('/', '\\/')}['"]`));
   assert.doesNotMatch(patch, /@local\//);
