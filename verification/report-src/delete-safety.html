@@ -62,39 +62,39 @@
 <div class="sheet">
   <div class="top">
     <div>
-      <div class="kicker">DSH 0.4 · 回收站删除安全验证 · 当前版本 1.1.1</div>
-      <h1>真实 DSH 服务验证：只删除目标归档会话，其他数据保持原样</h1>
-      <p class="sub"><span class="mono">@jingwei12/dsh-recycle-bin@1.1.1</span> · DSH <span class="mono">0.4.0-alpha.1</span> · 隔离的临时 <span class="mono">DSH_HOME</span> · 真实 <span class="mono">workspaceRegistry</span> 与 JSONL <span class="mono">sessionPersistence</span></p>
+      <div class="kicker">DSH 0.4 · 回收站与会话生成物清理验证 · 当前版本 1.2.0</div>
+      <h1>真实 DSH 验证：会话与确认的新建文件一起清理，其余数据保持原样</h1>
+      <p class="sub"><span class="mono">@jingwei12/dsh-recycle-bin@1.2.0</span> · DSH <span class="mono">0.4.0-alpha.1</span> · 隔离的临时 <span class="mono">DSH_HOME</span> · 真实 <span class="mono">workspaceRegistry</span>、JSONL <span class="mono">sessionPersistence</span> 与持久追踪清单</p>
       <div class="accent"></div>
     </div>
-    <div class="score"><b>25 / 25</b><span>真实服务集成断言通过 · 合成 fixture · 未接触真实 ~/.dsh</span></div>
+    <div class="score"><b>36 / 36</b><span>真实服务集成断言通过 · 合成 fixture · 未接触真实 ~/.dsh</span></div>
   </div>
 
   <div class="flow">
-    <div class="step"><span class="num">1</span><h2>确认归档与空闲</h2><p>只接受 <span class="mono">archivedSessionIds</span> 中且没有运行中/活动工作的会话；闲置驻留 Agent 先精确释放。</p></div>
+    <div class="step"><span class="num">1</span><h2>核对清理预览</h2><p>只接受已归档且没有活动工作的会话。<span class="mono">inspect</span> 列出新建 HTML/CSS，并用路径与 SHA-256 生成确认令牌。</p></div>
     <div class="arrow">→</div>
-    <div class="step"><span class="num">2</span><h2>取得 DSH 删除预留</h2><p>要求后端报告 <span class="mono">capabilities().delete === true</span>。</p><div class="code mono">reserveDeletion(id)<br>write lock + cross-process lock</div></div>
+    <div class="step"><span class="num">2</span><h2>取得 DSH 删除预留</h2><p>缺少或过期的确认令牌被拒绝；后端须报告 <span class="mono">capabilities().delete === true</span>。</p><div class="code mono">reserveDeletion(id)<br>write lock + cross-process lock</div></div>
     <div class="arrow">→</div>
     <div class="step"><span class="num">3</span><h2>清理注册表引用</h2><p>在工作区注册表的操作链内移除会话归属、归档项与 pin；失败则按原顺序回滚。</p></div>
     <div class="arrow">→</div>
     <div class="step hot"><span class="num">4</span><h2>后端持锁删除</h2><p>插件不拼接或移动目录。</p><div class="code mono">reservation.delete()<br>目标专属存储 → residue → rm</div></div>
     <div class="arrow">→</div>
-    <div class="step good"><span class="num">5</span><h2>释放预留并核对</h2><p><span class="mono">release()</span> 幂等释放；目标从列表、归档集合和存储列表消失，其他数据保留。</p></div>
+    <div class="step good"><span class="num">5</span><h2>校验后清理新建成果</h2><p>会话删除成功后，仅 <span class="mono">unlink</span> 哈希仍一致的普通新建文件，再 <span class="mono">rmdir</span> 空的新建目录；失败保留待重试。</p></div>
   </div>
 
   <div class="grid">
     <section class="panel">
       <h3>真实集成证据：读写真实 DSH 服务的结果</h3>
-      <p class="lead">测试脚本通过临时 profile 挂载一次性 driver，由真实 Host 服务创建会话、工作区和归档；随后调用插件现有 <span class="mono">createRecycleBinService(ctx)</span>。</p>
+      <p class="lead">测试脚本通过临时 profile 挂载一次性 driver，由真实 Host 服务创建会话、工作区和归档，再由真实持久追踪器观察合成 HTML/CSS 与新建目录，调用插件 <span class="mono">createRecycleBinService(ctx, { tracker })</span>。</p>
       <div class="result-grid">
         <div class="result ok"><b>工作区路径来自 environments</b><span>两个工作区各自解析到真实主目录，未读取已移除的 Workspace.path。</span></div>
         <div class="result ok"><b>还原与重新归档正常</b><span>会话从归档集合移除，工作区归属保留；再次归档回到原状态。</span></div>
-        <div class="result ok"><b>目标从真实后端消失</b><span>真实 reservation 删除后，目标日志目录不存在，persistence.list() 不再包含目标。</span></div>
-        <div class="result no"><b>只删除目标专属数据</b><span>兄弟会话、另一个工作区会话、归档项与项目源文件均保留。</span></div>
+        <div class="result ok"><b>预览精确列出新建成果</b><span>只列本次合成的 HTML 与 CSS 和新目录；原本存在的源文件不在候选清单中。</span></div>
+        <div class="result ok"><b>确认后才清理</b><span>无令牌与旧令牌不触碰会话或文件；正确令牌先交给真实 reservation 删会话，再删已确认的新建文件与空目录。</span></div>
       </div>
       <div class="checks">
-        <div class="col"><span>真实 JSONL 后端声明 delete 能力</span><span>真实会话日志已落盘</span><span>列表解析真实 environments 路径</span><span>还原、成员保持与再次归档</span><span>删除预留完成且目标目录消失</span><span>持久化列表仅移除目标</span><span>工作区环境仍可解析</span></div>
-        <div class="col"><span>目标位于真实归档集合</span><span>目标在删除前可删除</span><span>第二次归档成功</span><span>兄弟会话日志保持存在</span><span>其他工作区会话日志保持存在</span><span>归档与成员引用精确更新</span><span>工作区项目文件逐字节一致</span></div>
+        <div class="col"><span>真实 JSONL 后端声明 delete 能力</span><span>目标位于真实归档集合</span><span>真实会话日志已落盘</span><span>列表解析真实 environments 路径并报告追踪状态</span><span>还原、成员保持与再次归档</span><span>预览只含新建 HTML/CSS 与新目录</span><span>缺少令牌被拒绝且文件与会话未动</span><span>真实 reservation 删除目标会话目录</span></div>
+        <div class="col"><span>目标与兄弟会话日志保持可区分</span><span>确认的新建 HTML/CSS 文件被删除</span><span>空的新建目录被移除</span><span>完整性校验与清单清除成功</span><span>兄弟与其他工作区会话日志保留</span><span>其他归档项与工作区成员保留</span><span>工作区环境仍可解析</span><span>原有项目源文件逐字节一致</span></div>
       </div>
     </section>
 
@@ -113,16 +113,22 @@ sessionPersistence（JSONL）
     session-integration-target/   <span class="gone">整个专属目录已删除</span>
     session-integration-sibling/  <span class="keep">日志文件存在</span>
   project-beta/
-    session-integration-other/    <span class="keep">日志文件存在</span></div>
-      <p class="note"><b>另外的 17 项 Host 单元测试</b>覆盖故障注入：写锁被占用、删除能力缺失、注册表写入失败、后端删除失败、旧版 staging 清理等。失败时工作区成员与归档顺序恢复，预留被释放，原日志仍在。</p>
+    session-integration-other/    <span class="keep">日志文件存在</span>
+
+workspace files
+  source.txt                      <span class="keep">原有文件 · 字节一致</span>
+  integration-generated.html      <span class="gone">追踪的新建文件 · 已删除</span>
+  integration-assets/page.css     <span class="gone">追踪的新建文件 · 已删除</span>
+  integration-assets/             <span class="gone">新目录已清空 · rmdir 移除</span></div>
+      <p class="note"><b>另有 29 项单元与包清单测试</b>覆盖故障注入：写锁占用、后端或注册表失败不删工作区文件、用户修改保留、预览令牌过期、跨实例清单、扫描缺口、删除失败待重试等。</p>
     </section>
   </div>
 
   <div class="risks">
     <div class="risk"><b>DSH 版本</b><span class="mono">0.4.0-alpha.1</span><br>仅在真实安装版本上验证；预发布 API 仍可能变化。</div>
-    <div class="risk"><b>删除边界</b><span>只处理已归档会话存储与工作区引用；不删除工作区目录、其他会话或共享附件。</span></div>
+    <div class="risk"><b>删除边界</b><span>清理会话、已记录且仍保持原文的新建工作区文件及空目录；原有文件、后来修改的生成物、DSH 共享附件和外部副作用不清理。</span></div>
     <div class="risk"><b>安全失败</b><span>不支持删除的后端、被其他 writer 占用、缺少内部能力时明确拒绝。</span></div>
-    <div class="risk"><b>可复现</b><span class="mono">npm run check</span><br><span class="mono">npm run test:integration</span><br>CI：Ubuntu + Windows</div>
+    <div class="risk"><b>合成界面实测</b><span>预览列出 4 个待删文件，提示 1 个被修改的生成物保留；确认后实删 4 项并保留原有页与被修改文件；390px 无横向溢出。</span></div>
   </div>
 
   <div class="footer">

@@ -27,12 +27,12 @@ npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.1
 npm run test:integration
 ```
 
-The integration test creates its own temporary `DSH_HOME`, seeds synthetic sessions and workspaces, calls the actual Host service against the real workspace registry and JSONL persistence backend, then deletes the entire temporary directory. Never point tests at your real `~/.dsh`.
+The integration test creates its own temporary `DSH_HOME`, seeds synthetic sessions, workspaces, and newly generated HTML/CSS artifacts, calls the actual Host service and tracker against the real workspace registry and JSONL persistence backend, then deletes the entire temporary directory. Never point tests at your real `~/.dsh`.
 
 ## Pull requests
 
 - Keep changes focused and explain the user-visible effect.
-- Add or update tests for behavior changes. Deletion-related changes must cover failure rollback and isolation of sibling sessions/project files.
+- Add or update tests for behavior changes. Deletion-related changes must cover failure rollback, isolation of sibling sessions/project files, preview confirmation, content revalidation, and pending retry for generated-file cleanup.
 - Run `npm run check` and, for Host, storage, workspace, or lifecycle changes, `npm run test:integration`.
 - If you change DSH API usage, update the compatibility table, `engines.dsh`, and `CHANGELOG.md`.
 - Do not commit real screenshots, `.dsh` profiles, credentials, access tokens, or logs from a real DSH home.

@@ -36,7 +36,9 @@ export async function apply(ctx) {
     check(report.capabilities.delete === true, 'real JSONL backend advertises delete capability', report.capabilities);
 
     const plugin = await import(pathToFileURL(process.env.DSH_RB_PLUGIN_PATH).href);
-    const service = plugin.createRecycleBinService(ctx);
+    const tracking = await import(pathToFileURL(path.join(path.dirname(process.env.DSH_RB_PLUGIN_PATH), 'tracking.js')).href);
+    const tracker = new tracking.GeneratedArtifactTracker({ stateDir: path.join(fixture, 'tracker-state') });
+    const service = plugin.createRecycleBinService(ctx, { tracker });
     const ids = {
       target: 'session-integration-target',
       sibling: 'session-integration-sibling',
@@ -56,6 +58,17 @@ export async function apply(ctx) {
     await createStoredSession(ids.target, alpha);
     await createStoredSession(ids.sibling, alpha);
     await createStoredSession(ids.other, beta);
+
+    // Real tracker observation: pre-existing source.txt is excluded; a new
+    // HTML file and an asset in a new folder are attributable to this session.
+    await tracker.observeBeforeTool({ agentId: ids.target, ownerId: ids.target, cwd: alpha });
+    const generatedPage = path.join(alpha, 'integration-generated.html');
+    const generatedAssets = path.join(alpha, 'integration-assets');
+    const generatedAsset = path.join(generatedAssets, 'page.css');
+    await fs.writeFile(generatedPage, '<h1>integration generated page</h1>');
+    await fs.mkdir(generatedAssets);
+    await fs.writeFile(generatedAsset, 'body { color: black; }');
+    await tracker.finishTurn({ agentId: ids.target, turn: 1 });
 
     const workspaceAlpha = await registry.create(alpha, 'Integration Alpha');
     const workspaceBeta = await registry.create(beta, 'Integration Beta');
@@ -81,6 +94,10 @@ export async function apply(ctx) {
     check(targetItem.workspacePath === alphaCanonical, 'workspace path comes from real environments', { actual: targetItem.workspacePath, expected: alphaCanonical });
     check(otherItem.workspacePath === betaCanonical, 'second workspace path resolves independently', { actual: otherItem.workspacePath, expected: betaCanonical });
     check(targetItem.canDelete === true && targetItem.blockReason === null, 'real archived session is deletable', targetItem);
+    check(targetItem.artifactTracking?.tracked === true && targetItem.artifactTracking.recordedFiles === 2, 'real archived item reports tracked generated files', targetItem.artifactTracking);
+    const artifactPreview = await service.inspect(ids.target);
+    check(artifactPreview.tracked === true && artifactPreview.files.length === 2, 'artifact preview lists newly created files only', artifactPreview);
+    check(artifactPreview.directories.length === 1 && artifactPreview.directories[0] === generatedAssets, 'artifact preview includes the new directory', artifactPreview.directories);
 
     const restored = await service.restore(ids.other);
     check(restored.restored === true, 'restore succeeds against real registry', restored);
@@ -89,12 +106,25 @@ export async function apply(ctx) {
     await registry.archiveSession(ids.other);
     check(registry.archivedSessionIds.includes(ids.other), 'other session can be re-archived', [...registry.archivedSessionIds]);
 
-    const removed = await service.remove(ids.target);
+    let unconfirmed = null;
+    try {
+      await service.remove(ids.target);
+    } catch (error) {
+      unconfirmed = error;
+    }
+    check(unconfirmed?.code === 'confirmation-required' && unconfirmed.details?.artifacts?.token === artifactPreview.token, 'real deletion requires the exact artifact preview token', { code: unconfirmed?.code, details: unconfirmed?.details });
+    check((await fs.stat(generatedPage)).isFile() && (await fs.stat(targetDirectory)).isDirectory(), 'unconfirmed deletion touches neither generated files nor session', { generatedPage, targetDirectory });
+    const removed = await service.remove(ids.target, { confirmationToken: artifactPreview.token });
+    check(removed.deleted === true && removed.cleanupPending === false, 'remove completes through the real deletion reservation', removed);
+    check(removed.cleanup?.tracked === true && removed.cleanup.deletedFiles.length === 2 && removed.cleanup.deletedDirectories.length === 1, 'linked cleanup removes only the confirmed generated artifacts', removed.cleanup);
     check(
-      JSON.stringify(removed) === JSON.stringify({ deleted: true, sessionId: ids.target, cleanupPending: false }),
-      'remove completes through the real deletion reservation',
-      removed,
+      await fs.stat(generatedPage).then(() => false, () => true),
+      'tracked generated page was deleted',
+      generatedPage,
     );
+    check(await fs.stat(generatedAssets).then(() => false, () => true), 'created directory was removed after becoming empty', generatedAssets);
+    check(await fs.stat(generatedAsset).then(() => false, () => true), 'tracked generated asset was deleted', generatedAsset);
+    check((await fs.stat(projectFile)).isFile() && (await fs.stat(path.dirname(projectFile))).isDirectory(), 'pre-existing project file and its folder remain');
     check(await fs.stat(targetDirectory).then(() => false, () => true), 'backend removed target session directory', targetDirectory);
     check((await fs.stat(siblingLocation)).isFile(), 'sibling session log survives', siblingLocation);
     check((await fs.stat(otherLocation)).isFile(), 'other workspace session log survives', otherLocation);
@@ -108,6 +138,7 @@ export async function apply(ctx) {
     check(JSON.stringify(workspaceBeta.sessionIds) === JSON.stringify([ids.other]), 'other workspace membership is unchanged', workspaceBeta.sessionIds);
     check(registry.environments.mainDirectory(workspaceAlpha.defaultEnvironmentId) === alphaCanonical, 'real workspace environment remains resolvable', workspaceAlpha.defaultEnvironmentId);
     check((await fs.readFile(projectFile, 'utf8')) === sourceText, 'workspace project file is byte-identical', projectFile);
+    check((await tracker.summary(ids.target)).tracked === false, 'artifact manifest is removed after complete cleanup');
     const finalList = await service.listArchived();
     check(finalList.items.length === 1 && finalList.items[0].id === ids.other, 'list after deletion contains only unrelated archived session', finalList.items.map(item => item.id));
     report.ok = true;

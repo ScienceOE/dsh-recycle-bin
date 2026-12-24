@@ -10,6 +10,7 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { installArtifactTracking } from './tracking.js';
 
 export const name = 'dsh-recycle-bin';
 export const inject = ['workspaceRegistry', 'sessionPersistence', 'sessionQuery', 'connection'];
@@ -282,10 +283,11 @@ export async function sweepStaging(ctx, logger = ctx?.logger) {
  * Build the recycle-bin operations over the current Host services.
  * @param ctx - Host plugin context with workspaceRegistry, sessionPersistence, sessionQuery.
  */
-export function createRecycleBinService(ctx) {
+export function createRecycleBinService(ctx, options = {}) {
   const registry = ctx.workspaceRegistry;
   const persistence = ctx.sessionPersistence;
   const logger = ctx.logger;
+  const tracker = options.tracker ?? null;
   const serialize = createSerialQueue();
 
   async function listArchived(signal) {
@@ -347,7 +349,7 @@ export function createRecycleBinService(ctx) {
         else if (agent && !findAgentLifecycleEffect(ctx, sessionId)) blockReason = 'live';
         else if (!deletionSupported) blockReason = 'unsupported';
       }
-      return {
+      const item = {
         id: sessionId,
         title: titles.get(sessionId) ?? null,
         workspaceTitle: workspace?.title ?? null,
@@ -360,6 +362,8 @@ export function createRecycleBinService(ctx) {
         canDelete: blockReason === null,
         blockReason,
       };
+      if (tracker) item.artifactTracking = await tracker.summary(sessionId);
+      return item;
     }));
 
     return { items, total: items.length, refreshedAt: Date.now() };
@@ -379,7 +383,35 @@ export function createRecycleBinService(ctx) {
     });
   }
 
-  function remove(sessionId) {
+  function inspect(sessionId) {
+    return serialize(async () => {
+      if (!registry.archivedSessionIds.includes(sessionId)) {
+        throw new RecycleBinError('not-archived', 'Only an archived session can be permanently deleted.');
+      }
+      const snapshots = await persistence.list();
+      if (!snapshots.some(snapshot => snapshot.header.id === sessionId)) {
+        throw new RecycleBinError('not-found', 'The archived session log no longer exists.');
+      }
+      if (!tracker) {
+        return {
+          sessionId, tracked: false, token: null, files: [], directories: [], kept: [], gaps: [], completedTurns: 0,
+        };
+      }
+      const plan = await tracker.plan(sessionId);
+      return {
+        sessionId,
+        tracked: plan.tracked,
+        token: plan.token,
+        files: plan.files.map(file => ({ path: file.path, bytes: file.bytes })),
+        directories: plan.directories,
+        kept: plan.kept,
+        gaps: plan.gaps,
+        completedTurns: plan.completedTurns,
+      };
+    });
+  }
+
+  function remove(sessionId, removeOptions = {}) {
     return serialize(async () => {
       if (!registry.archivedSessionIds.includes(sessionId)) {
         throw new RecycleBinError('not-archived', 'Only an archived session can be permanently deleted.');
@@ -430,6 +462,32 @@ export function createRecycleBinService(ctx) {
         }
       }
 
+      // The user must have seen the exact generated-file plan before any
+      // workspace file can be deleted. The token is bound to paths and hashes.
+      await tracker?.settle();
+      let artifactPlan = null;
+      if (tracker) {
+        artifactPlan = await tracker.plan(sessionId);
+        const needsArtifactConfirmation = artifactPlan.files.length > 0 || artifactPlan.directories.length > 0;
+        if (needsArtifactConfirmation && removeOptions?.confirmationToken !== artifactPlan.token) {
+          throw new RecycleBinError(
+            'confirmation-required',
+            'The generated-file cleanup preview must be reviewed before permanent deletion.',
+            {
+              artifacts: {
+                tracked: artifactPlan.tracked,
+                token: artifactPlan.token,
+                files: artifactPlan.files.map(file => ({ path: file.path, bytes: file.bytes })),
+                directories: artifactPlan.directories,
+                kept: artifactPlan.kept,
+                gaps: artifactPlan.gaps,
+                completedTurns: artifactPlan.completedTurns,
+              },
+            },
+          );
+        }
+      }
+
       // Reserve first: this takes DSH's write claim and, for a stored log, its
       // cross-process write lock. Nothing is changed if another writer owns it.
       const reservation = await acquireDeletionReservation(persistence, sessionId);
@@ -454,16 +512,33 @@ export function createRecycleBinService(ctx) {
           logger?.warn?.(`[dsh-recycle-bin] could not release the deletion reservation for '${sessionId}': ${String(error)}`);
         }
       }
-      return { deleted: true, sessionId, cleanupPending: false };
+      if (!tracker) return { deleted: true, sessionId, cleanupPending: false };
+      let cleanup;
+      try {
+        cleanup = await tracker.cleanup(sessionId, artifactPlan);
+      } catch (error) {
+        logger?.warn?.(`[dsh-recycle-bin] generated-file cleanup failed for '${sessionId}': ${String(error)}`);
+        cleanup = {
+          tracked: artifactPlan.tracked,
+          deletedFiles: [],
+          deletedDirectories: [],
+          keptFiles: [],
+          failedFiles: [],
+          failedDirectories: [],
+          cleanupPending: true,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+      return { deleted: true, sessionId, cleanupPending: cleanup.cleanupPending === true, cleanup };
     });
   }
 
-  return { listArchived, restore, remove };
+  return { listArchived, restore, inspect, remove };
 }
 
 /** Dispatch one Connection RPC endpoint with stable success/failure envelopes. */
-export function createRpcHandler(ctx) {
-  const service = createRecycleBinService(ctx);
+export function createRpcHandler(ctx, options = {}) {
+  const service = createRecycleBinService(ctx, options);
   return async (endpoint, payload, signal) => {
     try {
       switch (endpoint) {
@@ -471,8 +546,12 @@ export function createRpcHandler(ctx) {
           return ok(await service.listArchived(signal));
         case 'restore':
           return ok(await service.restore(requireSessionId(payload)));
+        case 'inspect':
+          return ok(await service.inspect(requireSessionId(payload)));
         case 'delete':
-          return ok(await service.remove(requireSessionId(payload)));
+          return ok(await service.remove(requireSessionId(payload), {
+            confirmationToken: payload && typeof payload.confirmationToken === 'string' ? payload.confirmationToken : null,
+          }));
         default:
           return fail('invalid-request', `Unknown recycle-bin endpoint '${endpoint}'.`);
       }
@@ -484,7 +563,8 @@ export function createRpcHandler(ctx) {
 
 /** Host plugin entry: register the authenticated RPC channel and sweep leftovers. */
 export function apply(ctx) {
-  const handler = createRpcHandler(ctx);
+  const tracker = installArtifactTracking(ctx);
+  const handler = createRpcHandler(ctx, { tracker });
   ctx.effect(() => ctx.connection.rpc.handle(CHANNEL, handler), 'dsh-recycle-bin: rpc channel');
   // Sweep leftovers from releases before 1.1.0, which staged folders themselves.
   // DSH 0.4's persistence backend now owns deletion and cleans up its own residue.

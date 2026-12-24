@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   RecycleBinError, createRecycleBinService, createRpcHandler, encodeSegment, stagingRootFor, sweepStaging,
 } from '../index.js';
+import { GeneratedArtifactTracker } from '../tracking.js';
 
 class FakeWorkspace {
   constructor(fields) {
@@ -456,6 +457,125 @@ test('permanent deletion is byte-for-byte isolated: workspace files and every si
     assert.deepEqual(fixture.workspace.sessionIds, ['session-sibling']);
     assert.deepEqual(fixture.secondWorkspace.sessionIds, ['session-other', 'keep-me']);
     await assert.rejects(fs.stat(stagingRootFor(fixture.sessions)), error => error.code === 'ENOENT');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('confirmed deletion removes only tracked new files after the session backend succeeds', async () => {
+  const fixture = makeFixture({ archived: ['session-clean'] });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const existing = path.join(fixture.workspaceRoot, 'index.html');
+    await fs.writeFile(existing, 'existing page — must survive');
+    const target = await seedSession(fixture, 'session-clean');
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-clean', ownerId: 'session-clean', cwd: fixture.workspaceRoot });
+    const page = path.join(fixture.workspaceRoot, 'generated-report.html');
+    const gallery = path.join(fixture.workspaceRoot, 'generated-gallery');
+    const image = path.join(gallery, 'chart.svg');
+    await fs.writeFile(page, '<h1>new generated report</h1>');
+    await fs.mkdir(gallery);
+    await fs.writeFile(image, '<svg/>');
+    await tracker.finishTurn({ agentId: 'session-clean', turn: 1 });
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+
+    const listed = await service.listArchived();
+    assert.deepEqual(listed.items[0].artifactTracking, {
+      tracked: true, recordedFiles: 2, recordedDirectories: 1, completedTurns: 1, hasGaps: false,
+    });
+    const preview = await service.inspect('session-clean');
+    assert.equal(preview.tracked, true);
+    assert.deepEqual(preview.files.map(file => file.path).sort(), [page, image].sort());
+    assert.deepEqual(preview.directories, [gallery]);
+    assert.deepEqual(preview.kept, []);
+    assert.match(preview.token, /^[a-f0-9]{64}$/);
+
+    await assert.rejects(
+      service.remove('session-clean'),
+      error => error instanceof RecycleBinError && error.code === 'confirmation-required' && error.details.artifacts.token === preview.token,
+    );
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-clean');
+    assert.equal(await fs.readFile(page, 'utf8'), '<h1>new generated report</h1>');
+    assert.deepEqual(fixture.persistenceState.reserveCalls, [], 'no backend reservation before artifact confirmation');
+
+    const result = await service.remove('session-clean', { confirmationToken: preview.token });
+    assert.equal(result.deleted, true);
+    assert.equal(result.cleanupPending, false);
+    assert.equal(result.cleanup.tracked, true);
+    assert.deepEqual(result.cleanup.deletedFiles.sort(), [page, image].sort());
+    assert.deepEqual(result.cleanup.deletedDirectories, [gallery]);
+    assert.deepEqual(result.cleanup.keptFiles, []);
+    await assert.rejects(fs.stat(page), error => error.code === 'ENOENT');
+    await assert.rejects(fs.stat(gallery), error => error.code === 'ENOENT');
+    assert.equal(await fs.readFile(existing, 'utf8'), 'existing page — must survive');
+    await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
+    assert.equal((await tracker.summary('session-clean')).tracked, false);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('a file changed after preview is preserved and is never deleted by a stale confirmation', async () => {
+  const fixture = makeFixture({ archived: ['session-changed'] });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const target = await seedSession(fixture, 'session-changed');
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-changed', ownerId: 'session-changed', cwd: fixture.workspaceRoot });
+    const page = path.join(fixture.workspaceRoot, 'report.html');
+    const secondPage = path.join(fixture.workspaceRoot, 'still-tracked.html');
+    await fs.writeFile(page, 'agent version');
+    await fs.writeFile(secondPage, 'another agent output');
+    await tracker.finishTurn({ agentId: 'session-changed', turn: 1 });
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+    const first = await service.inspect('session-changed');
+    await fs.writeFile(page, 'user edited this after preview');
+
+    const second = await service.inspect('session-changed');
+    assert.notEqual(second.token, first.token);
+    assert.deepEqual(second.files.map(file => file.path), [secondPage]);
+    assert.deepEqual(second.kept, [{ path: page, reason: 'modified' }]);
+    await assert.rejects(
+      service.remove('session-changed', { confirmationToken: first.token }),
+      error => error instanceof RecycleBinError && error.code === 'confirmation-required' && error.details.artifacts.token === second.token,
+    );
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-changed');
+    assert.equal(await fs.readFile(secondPage, 'utf8'), 'another agent output');
+    const result = await service.remove('session-changed', { confirmationToken: second.token });
+    assert.equal(result.deleted, true);
+    assert.equal(result.cleanupPending, false);
+    assert.deepEqual(result.cleanup.deletedFiles, [secondPage]);
+    assert.deepEqual(result.cleanup.keptFiles, []);
+    assert.equal(await fs.readFile(page, 'utf8'), 'user edited this after preview');
+    await assert.rejects(fs.stat(target.sessionDir), error => error.code === 'ENOENT');
+    await assert.rejects(fs.stat(secondPage), error => error.code === 'ENOENT');
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('a failed session deletion never removes generated files or the tracking manifest', async () => {
+  const fixture = makeFixture({ archived: ['session-fail-clean'] });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const target = await seedSession(fixture, 'session-fail-clean');
+    fixture.persistenceState.deleteError = new Error('simulated backend deletion failure');
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-fail-clean', ownerId: 'session-fail-clean', cwd: fixture.workspaceRoot });
+    const page = path.join(fixture.workspaceRoot, 'report.html');
+    await fs.writeFile(page, 'agent output, must remain on failed deletion');
+    await tracker.finishTurn({ agentId: 'session-fail-clean', turn: 1 });
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+    const preview = await service.inspect('session-fail-clean');
+    await assert.rejects(
+      service.remove('session-fail-clean', { confirmationToken: preview.token }),
+      error => error instanceof RecycleBinError && error.code === 'delete-failed',
+    );
+    assert.equal(await fs.readFile(page, 'utf8'), 'agent output, must remain on failed deletion');
+    assert.equal(await fs.readFile(target.logPath, 'utf8'), 'fake log for session-fail-clean');
+    assert.equal((await tracker.summary('session-fail-clean')).recordedFiles, 1);
+    assert.equal((await service.inspect('session-fail-clean')).token, preview.token);
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }

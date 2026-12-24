@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     const zh = {
       panel: '回收站',
       pageTitle: '回收站',
-      subtitle: '已归档的项目会保留在这里。你可以把项目还原到工作区，或永久删除不再需要的记录。',
+      subtitle: '已归档的项目会保留在这里。还原会把项目送回工作区；永久删除会移除会话记录，并清理其中由 Agent 新建且未被修改的本地文件。',
       backToConversation: '返回会话',
       refresh: '刷新列表',
       working: '正在处理…',
@@ -33,6 +33,9 @@ window.__ModuleLoader__.load({
       restoring: '正在还原…',
       deleteForever: '永久删除',
       createdAt: '创建于 {date}',
+      trackedFiles: '已记录 {count} 个新建文件',
+      trackedZero: '已追踪新建文件',
+      trackedGap: '新建文件追踪存在缺口',
       untitled: '未命名项目',
       noWorkspace: '未归属工作区',
       statusRunning: '运行中 · 暂不可删除',
@@ -41,17 +44,31 @@ window.__ModuleLoader__.load({
       loadErrorTitle: '无法读取回收站',
       retry: '重试',
       dismiss: '关闭通知',
-      confirmTitle: '永久删除项目记录？',
+      confirmTitle: '永久删除会话及新建文件？',
       confirmLead: '你即将永久删除：',
-      confirmBody: '该项目的会话记录将从 DeepSeek Harness 中移除，且无法恢复。',
-      confirmNote: '不会删除工作区目录、本地文件或共享附件；工作区中的其他项目不受影响。',
+      confirmBody: '会话记录将从 DeepSeek Harness 中移除，且无法恢复。下列由 Agent 新建的本地文件也会被永久删除：',
+      confirmDirsOnly: '会话记录将从 DeepSeek Harness 中移除，且无法恢复。已没有需要删除的新建文件；由 Agent 新建且已清空的目录会被移除。',
+      confirmNoArtifacts: '该会话受新建文件追踪，目前没有需要清理的新建文件；本次只删除会话记录。',
+      confirmUntracked: '此会话没有新建文件追踪记录，可能创建于本功能启用前。本次只删除会话记录，无法确认或清理它此前新建的文件。',
+      confirmKept: '{count} 个曾由 Agent 新建的文件后来被修改，将保留。',
+      confirmGaps: '追踪期间有扫描未完成，可能存在未被记录的新建文件。',
+      confirmScanIncomplete: '新建文件追踪未完成首次扫描，不能保证清单完整。',
+      artifactBoxLabel: '将永久删除的新建文件',
+      artifactDirectories: '另有 {count} 个新建目录会在清空后移除',
+      confirmNote: '只删除追踪记录中、仍保持 Agent 写入内容的本地新建文件及空目录。原有文件（包括被 Agent 修改的旧文件）、你后来改过的生成物、共享附件及 Git 推送、npm 发布等外部副作用不会清理。',
       confirmCancel: '取消',
       confirmDelete: '永久删除',
       confirmBusy: '正在永久删除…',
+      confirmDeleteArtifacts: '删除会话和文件',
+      confirmBusyArtifacts: '正在删除会话和文件…',
       toastRestored: '已还原「{title}」，它已回到工作区。',
       toastDeleted: '已永久删除「{title}」的会话记录。',
+      toastDeletedClean: '已永久删除「{title}」：{files} 个新建文件、{dirs} 个新建空目录已清理。',
+      toastDeletedKept: '已永久删除「{title}」并清理 {files} 个新建文件；另有 {kept} 个已修改的生成物被保留。',
+      toastDeletedPending: '「{title}」的会话已删除，但有 {count} 项新建成果未能清理，插件会在下次启动时重试。',
       toastRestoreFailed: '无法还原「{title}」：{reason}',
       toastDeleteFailed: '无法永久删除「{title}」：{reason}',
+      toastPreviewFailed: '无法读取「{title}」的新建文件清单：{reason}',
       toastRefreshFailed: '刷新失败：{reason}',
       'errors.notArchived': '该项目已不在回收站中，可能已被还原或删除。',
       'errors.notFound': '找不到该项目的会话记录，可能已经被移除。',
@@ -60,6 +77,8 @@ window.__ModuleLoader__.load({
       'errors.unsupportedStorage': '当前会话存储方式不支持由回收站永久删除。',
       'errors.unsafeStorage': '无法确认会话存储位置，已取消删除以保护数据。',
       'errors.deleteFailed': '删除未完成，项目仍保留在回收站中。',
+      'errors.confirmationRequired': '新建文件清单已变化，请重新核对并确认。',
+      'errors.artifactPlanChanged': '待清理文件在确认期间发生了变化，操作已停止，请重新打开确认框。',
       'errors.restoreFailed': '还原失败，请稍后重试。',
       'errors.invalidRequest': '请求无效。',
       'errors.cancelled': '操作已取消。',
@@ -70,7 +89,7 @@ window.__ModuleLoader__.load({
     const en = {
       panel: 'Recycle bin',
       pageTitle: 'Recycle bin',
-      subtitle: 'Archived projects stay here. Restore one to your workspaces, or permanently delete records you no longer need.',
+      subtitle: 'Archived projects stay here. Restore returns one to its workspace; Delete forever removes the conversation and the unmodified local files the Agent created in it.',
       backToConversation: 'Back to conversation',
       refresh: 'Refresh list',
       working: 'Working…',
@@ -91,6 +110,9 @@ window.__ModuleLoader__.load({
       restoring: 'Restoring…',
       deleteForever: 'Delete forever',
       createdAt: 'Created {date}',
+      trackedFiles: '{count} new files recorded',
+      trackedZero: 'New files tracked',
+      trackedGap: 'New-file tracking has gaps',
       untitled: 'Untitled project',
       noWorkspace: 'No workspace',
       statusRunning: 'Running · cannot delete yet',
@@ -99,17 +121,31 @@ window.__ModuleLoader__.load({
       loadErrorTitle: 'Could not load the recycle bin',
       retry: 'Retry',
       dismiss: 'Dismiss notification',
-      confirmTitle: 'Permanently delete this project’s records?',
+      confirmTitle: 'Permanently delete this conversation and its new files?',
       confirmLead: 'You are about to permanently delete:',
-      confirmBody: 'This project’s conversation records will be removed from DeepSeek Harness. This cannot be undone.',
-      confirmNote: 'Workspace folders, local files, and shared attachments are not deleted. Other projects in the workspace are unaffected.',
+      confirmBody: 'The conversation records will be removed from DeepSeek Harness. This cannot be undone. The local files the Agent newly created and listed below will also be permanently deleted:',
+      confirmDirsOnly: 'The conversation records will be removed from DeepSeek Harness. This cannot be undone. There are no new files left to delete; the Agent-created directories that are now empty will also be removed.',
+      confirmNoArtifacts: 'New-file tracking observed this conversation, and it currently has no recorded new files to clean. Only its conversation records will be deleted.',
+      confirmUntracked: 'This conversation has no new-file tracking record and may predate this feature. Only its records will be deleted; files it created earlier cannot be verified or cleaned automatically.',
+      confirmKept: '{count} file(s) the Agent created were changed later and will be preserved.',
+      confirmGaps: 'Some tracking scans did not complete, so newly created files may be missing from this list.',
+      confirmScanIncomplete: 'New-file tracking never completed its first scan, so this list cannot be guaranteed complete.',
+      artifactBoxLabel: 'New files to be permanently deleted',
+      artifactDirectories: '{count} new director(y/ies) will also be removed if empty',
+      confirmNote: 'Only recorded local new files that still contain the Agent’s bytes, and empty new directories, are deleted. Pre-existing files (including old files edited by the Agent), generated files you changed later, shared attachments, and external effects such as Git pushes or npm releases are not cleaned or undone.',
       confirmCancel: 'Cancel',
       confirmDelete: 'Delete forever',
       confirmBusy: 'Deleting forever…',
+      confirmDeleteArtifacts: 'Delete conversation and files',
+      confirmBusyArtifacts: 'Deleting conversation and files…',
       toastRestored: 'Restored “{title}” to its workspace.',
       toastDeleted: 'Permanently deleted the records for “{title}”.',
+      toastDeletedClean: 'Permanently deleted “{title}” and cleaned {files} new file(s) and {dirs} new empty director(y/ies).',
+      toastDeletedKept: 'Permanently deleted “{title}” and cleaned {files} new file(s); {kept} modified generated file(s) were preserved.',
+      toastDeletedPending: 'Deleted the conversation for “{title}”, but {count} new item(s) could not be cleaned yet. The plugin will retry at the next startup.',
       toastRestoreFailed: 'Could not restore “{title}”: {reason}',
       toastDeleteFailed: 'Could not permanently delete “{title}”: {reason}',
+      toastPreviewFailed: 'Could not read the new-file list for “{title}”: {reason}',
       toastRefreshFailed: 'Refresh failed: {reason}',
       'errors.notArchived': 'This project is no longer in the recycle bin. It may already have been restored or deleted.',
       'errors.notFound': 'The conversation records for this project could not be found. They may already have been removed.',
@@ -118,6 +154,8 @@ window.__ModuleLoader__.load({
       'errors.unsupportedStorage': 'The current session storage type does not support permanent deletion from the recycle bin.',
       'errors.unsafeStorage': 'The session storage location could not be verified, so deletion was cancelled to protect your data.',
       'errors.deleteFailed': 'Deletion did not finish and the project remains in the recycle bin.',
+      'errors.confirmationRequired': 'The new-file list changed. Review the updated list before deleting.',
+      'errors.artifactPlanChanged': 'Files in the pending cleanup changed during confirmation. The operation stopped; reopen the dialog to review them.',
       'errors.restoreFailed': 'Restore failed. Please try again.',
       'errors.invalidRequest': 'The request was invalid.',
       'errors.cancelled': 'The operation was cancelled.',
@@ -133,6 +171,8 @@ window.__ModuleLoader__.load({
       'unsupported-storage': 'errors.unsupportedStorage',
       'unsafe-storage': 'errors.unsafeStorage',
       'delete-failed': 'errors.deleteFailed',
+      'confirmation-required': 'errors.confirmationRequired',
+      'artifact-plan-changed': 'errors.artifactPlanChanged',
       'restore-failed': 'errors.restoreFailed',
       'invalid-request': 'errors.invalidRequest',
       cancelled: 'errors.cancelled',
@@ -518,7 +558,7 @@ window.__ModuleLoader__.load({
 .dsh-rb-artSpark { fill: var(--dsw-alias-brand-primary); opacity: .22; }
 
 .dsh-rb-dialog {
-  box-sizing: border-box; width: min(452px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px);
+  box-sizing: border-box; width: min(520px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px);
   margin: auto; padding: 0; overflow: auto; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 16px;
   background: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1)); color: var(--dsw-alias-label-primary);
   box-shadow: 0 20px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent);
@@ -540,6 +580,23 @@ window.__ModuleLoader__.load({
 .dsh-rb-confirmItemBody { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .dsh-rb-confirmItemTitle { overflow-wrap: anywhere; font-size: 13px; line-height: 20px; font-weight: 500; }
 .dsh-rb-confirmItemMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dsh-rb-artifactBox {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-layer-2);
+}
+.dsh-rb-artifactHead {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
+}
+.dsh-rb-artifactCount { flex: none; font-variant-numeric: tabular-nums; }
+.dsh-rb-artifactList { max-height: 164px; margin: 0; padding: 4px 0; overflow: auto; list-style: none; }
+.dsh-rb-artifactList li {
+  padding: 4px 10px; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace; font-size: 11.5px; line-height: 17px;
+}
+.dsh-rb-artifactKept { margin: 0; padding: 8px 10px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dsh-rb-artifactKept { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dsh-rb-warning {
   margin: 0; padding: 10px 12px; border-radius: 10px;
   border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 24%, transparent);
@@ -594,6 +651,10 @@ window.__ModuleLoader__.load({
       const title = displayTitle(item, t);
       const created = formatCreated(item.createdAt);
       const createdText = created ? fmt(t('createdAt'), { date: created }) : null;
+      const tracking = item.artifactTracking;
+      const trackedText = tracking && tracking.tracked && (tracking.recordedFiles > 0 || tracking.completedTurns > 0)
+        ? (tracking.recordedFiles > 0 ? fmt(t('trackedFiles'), { count: tracking.recordedFiles }) : t('trackedZero'))
+        : null;
       const restoring = busy && busy.id === item.id && busy.action === 'restore';
       const disabled = Boolean(busy) || blocked;
       return h('li', { className: 'dsh-rb-row' },
@@ -607,6 +668,11 @@ window.__ModuleLoader__.load({
             ),
             createdText ? h('span', { className: 'dsh-rb-sep', 'aria-hidden': true }, '·') : null,
             createdText ? h('span', null, createdText) : null,
+            trackedText ? h('span', { className: 'dsh-rb-sep', 'aria-hidden': true }, '·') : null,
+            trackedText ? h('span', null, trackedText) : null,
+            tracking && tracking.hasGaps ? h('span', {
+              className: 'dsh-rb-metaItem', style: { color: 'var(--dsw-alias-state-warn-primary)' },
+            }, t('trackedGap')) : null,
           ),
           item.workspacePath ? h('div', { className: 'dsh-rb-path', title: item.workspacePath }, item.workspacePath) : null,
           h(RowStatus, { reason: item.blockReason, t }),
@@ -692,6 +758,15 @@ window.__ModuleLoader__.load({
         };
       }, []);
       const title = displayTitle(item, t);
+      const preview = item.preview || null;
+      const files = preview && Array.isArray(preview.files) ? preview.files : [];
+      const kept = preview && Array.isArray(preview.kept) ? preview.kept : [];
+      const gaps = preview && Array.isArray(preview.gaps) ? preview.gaps : [];
+      const directories = preview && Array.isArray(preview.directories) ? preview.directories : [];
+      const tracked = Boolean(preview && preview.tracked);
+      const hasArtifacts = files.length > 0 || directories.length > 0;
+      const confirmLabel = hasArtifacts ? t('confirmDeleteArtifacts') : t('confirmDelete');
+      const busyLabel = hasArtifacts ? t('confirmBusyArtifacts') : t('confirmBusy');
       return h('dialog', {
         ref: dialogRef,
         className: 'dsh-rb-dialog',
@@ -711,12 +786,30 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dsh-rb-confirmItemMeta' }, workspaceLabel(item, t)),
             ),
           ),
-          h('p', { id: 'dsh-rb-dialog-body', className: 'dsh-rb-warning' }, t('confirmBody')),
+          h('p', { id: 'dsh-rb-dialog-body', className: 'dsh-rb-warning' },
+            tracked && files.length === 0 && directories.length === 0
+              ? t('confirmNoArtifacts')
+              : (tracked && files.length === 0 ? t('confirmDirsOnly') : t('confirmBody'))),
+          preview && !tracked ? h('p', { className: 'dsh-rb-confirmNote' }, t('confirmUntracked')) : null,
+          tracked && files.length > 0 ? h('div', { className: 'dsh-rb-artifactBox' },
+            h('div', { className: 'dsh-rb-artifactHead' },
+              h('span', null, t('artifactBoxLabel')),
+              h('span', { className: 'dsh-rb-artifactCount' }, fmt(t('totalCount'), { count: files.length })),
+            ),
+            h('ul', { className: 'dsh-rb-artifactList', 'aria-label': t('artifactBoxLabel') },
+              files.map(file => h('li', { key: file.path }, file.path)),
+            ),
+            directories.length > 0 ? h('p', { className: 'dsh-rb-artifactKept' }, fmt(t('artifactDirectories'), { count: directories.length })) : null,
+            kept.length > 0 ? h('p', { className: 'dsh-rb-artifactKept' }, fmt(t('confirmKept'), { count: kept.length })) : null,
+          ) : null,
+          tracked && files.length === 0 && directories.length > 0 ? h('p', { className: 'dsh-rb-confirmNote' }, fmt(t('artifactDirectories'), { count: directories.length })) : null,
+          tracked && kept.length > 0 && files.length === 0 ? h('p', { className: 'dsh-rb-confirmNote' }, fmt(t('confirmKept'), { count: kept.length })) : null,
+          tracked && gaps.length > 0 ? h('p', { className: 'dsh-rb-confirmNote' }, preview.completedTurns > 0 ? t('confirmGaps') : t('confirmScanIncomplete')) : null,
           h('p', { className: 'dsh-rb-confirmNote' }, t('confirmNote')),
           errorText ? h('div', { className: 'dsh-rb-dialogError', role: 'alert' }, h(AlertCircleIcon, { size: 16 }), h('span', null, errorText)) : null,
           h('div', { className: 'dsh-rb-dialogActions' },
             h('button', { type: 'button', className: 'dsh-rb-btn dsh-rb-btn-outline', disabled: deleting, onClick: onCancel }, t('confirmCancel')),
-            h('button', { type: 'button', className: 'dsh-rb-btn dsh-rb-btn-dangerSolid', disabled: deleting, 'aria-busy': deleting ? true : undefined, onClick: onConfirm }, deleting ? t('confirmBusy') : t('confirmDelete')),
+            h('button', { type: 'button', className: 'dsh-rb-btn dsh-rb-btn-dangerSolid', disabled: deleting, 'aria-busy': deleting ? true : undefined, onClick: onConfirm }, deleting ? busyLabel : confirmLabel),
           ),
         ),
       );
@@ -803,10 +896,26 @@ window.__ModuleLoader__.load({
           }
         };
 
-        const requestDelete = (item) => {
+        const requestDelete = async (item) => {
           if (busy || deleting || !item.canDelete) return;
           setDeleteError(null);
-          setPendingDelete(item);
+          setToast(null);
+          setBusy({ id: item.id, action: 'inspect' });
+          const result = await callRpc(connection, 'inspect', { sessionId: item.id });
+          if (!aliveRef.current) return;
+          setBusy(null);
+          if (result.ok && result.value) {
+            setPendingDelete({ ...item, preview: result.value });
+          } else {
+            setToast({
+              kind: 'error',
+              text: fmt(t('toastPreviewFailed'), {
+                title: displayTitle(item, t),
+                reason: describeError(result.error, t),
+              }),
+            });
+            void load('quiet');
+          }
         };
 
         const cancelDelete = () => {
@@ -820,7 +929,10 @@ window.__ModuleLoader__.load({
           const item = pendingDelete;
           setDeleting(true);
           setDeleteError(null);
-          const result = await callRpc(connection, 'delete', { sessionId: item.id });
+          const result = await callRpc(connection, 'delete', {
+            sessionId: item.id,
+            confirmationToken: item.preview && item.preview.token ? item.preview.token : null,
+          });
           if (!aliveRef.current) return;
           setDeleting(false);
           if (result.ok) {
@@ -829,9 +941,39 @@ window.__ModuleLoader__.load({
             focusRequestRef.current = { sessionId: remaining[Math.min(Math.max(index, 0), remaining.length - 1)]?.id ?? null };
             setPendingDelete(null);
             setItems(current => current.filter(candidate => candidate.id !== item.id));
-            setToast({ kind: 'success', text: fmt(t('toastDeleted'), { title: displayTitle(item, t) }) });
+            const title = displayTitle(item, t);
+            const cleanup = result.value && result.value.cleanup;
+            const removedFiles = cleanup && Array.isArray(cleanup.deletedFiles) ? cleanup.deletedFiles.length : 0;
+            const removedDirs = cleanup && Array.isArray(cleanup.deletedDirectories) ? cleanup.deletedDirectories.length : 0;
+            const previewKeptCount = item.preview && Array.isArray(item.preview.kept) ? item.preview.kept.length : 0;
+            const keptFiles = previewKeptCount + (cleanup && Array.isArray(cleanup.keptFiles) ? cleanup.keptFiles.length : 0);
+            const failedItems = (cleanup && Array.isArray(cleanup.failedFiles) ? cleanup.failedFiles.length : 0)
+              + (cleanup && Array.isArray(cleanup.failedDirectories) ? cleanup.failedDirectories.length : 0);
+            if (result.value && result.value.cleanupPending) {
+              setToast({
+                kind: 'error',
+                text: fmt(t('toastDeletedPending'), { title, count: failedItems || 1 }),
+              });
+            } else if (cleanup && cleanup.tracked) {
+              setToast({
+                kind: 'success',
+                text: keptFiles > 0
+                  ? fmt(t('toastDeletedKept'), { title, files: removedFiles, kept: keptFiles })
+                  : fmt(t('toastDeletedClean'), { title, files: removedFiles, dirs: removedDirs }),
+              });
+            } else {
+              setToast({ kind: 'success', text: fmt(t('toastDeleted'), { title }) });
+            }
           } else {
-            setDeleteError(result.error || { code: 'internal' });
+            const error = result.error || { code: 'internal' };
+            if (error.code === 'confirmation-required' && error.details && error.details.artifacts) {
+              setPendingDelete(current => current && current.id === item.id
+                ? { ...current, preview: error.details.artifacts }
+                : current);
+              setDeleteError({ code: 'confirmation-required' });
+            } else {
+              setDeleteError(error);
+            }
             void load('quiet');
           }
         };
