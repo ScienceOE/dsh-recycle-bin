@@ -1,0 +1,105 @@
+{
+  "scenario": "permanent deletion of an archived cold session refreshes the open stock sidebar without reload or restart",
+  "date": "2026-12-24",
+  "syntheticData": true,
+  "environment": {
+    "os": "Windows",
+    "browser": "Headless Chrome controlled by playwright-core 1.66.1",
+    "pluginManagerInstall": true,
+    "isolatedDshHomePerRun": true,
+    "realServices": ["workspaceRegistry", "sessionPersistence", "real Host Web UI", "installed plugin Host and Client bundles"]
+  },
+  "fixture": {
+    "target": "session-rb-e2e-cold-target (archived, no resident Agent, no tracking manifest)",
+    "sibling": "session-rb-e2e-sibling (active workspace member)",
+    "workspaceTitle": "RB Cold Delete E2E",
+    "workspaceDirectoryCreatedBy": "test driver and real workspaceRegistry.create()",
+    "deletion": "stock recycle-bin panel: permanent delete -> confirmation -> confirm"
+  },
+  "dsh040alpha1": {
+    "runtimeVersion": "0.4.0-alpha.1",
+    "baseline": {
+      "pluginVersion": "1.3.0",
+      "source": "git tag v1.3.0 installed through the real DSH plugin manager",
+      "toast": "已永久删除「未命名项目」的会话记录。",
+      "recycleBin": "empty, 0 items",
+      "sidebarBeforeDeletion": "workspace RB Cold Delete E2E with sibling; no ungrouped group",
+      "sidebarAfterDeletion": "workspace still present and a new 未分组 group appears; expanding it shows the stale 未命名 row",
+      "targetLogDirectoryAbsent": true,
+      "siblingLogDirectoryPresent": true,
+      "archiveSetNoLongerContainsTarget": true,
+      "reloadOrHostRestartDuringObservation": false
+    },
+    "candidate": {
+      "pluginVersion": "1.3.1",
+      "source": "npm-pack tarball installed through the real DSH plugin manager",
+      "checks": [
+        "isolated real DSH Host seeded synthetic archived and sibling conversations",
+        "both real stored sessions exist before deletion",
+        "stock sidebar loaded before deletion with active sibling and without a stale ungrouped row",
+        "installed 1.3.1 client renders the archived cold target in the recycle bin",
+        "permanent-deletion confirmation still warns that this synthetic cold session predates tracking",
+        "stock UI shows the existing permanent-delete success notice",
+        "the plugin panel is empty after deletion",
+        "the workspace and remaining conversation stay in the sidebar",
+        "without restart or reload, the stale ungrouped row never remains after deletion success",
+        "the page was not reloaded or navigated during acceptance",
+        "the same Host process remained alive throughout",
+        "the sidebar stays correct after a longer settle interval",
+        "real Host storage confirms only the target cold session directory was removed",
+        "the synthetic workspace directory remains on disk"
+      ],
+      "observed": {
+        "toast": "已永久删除「未命名项目」的会话记录。",
+        "recycleBinEmpty": true,
+        "workspaceStillListed": true,
+        "siblingStillVisible": true,
+        "ungroupedPresent": false,
+        "pageNavigations": 1,
+        "hostStillRunning": true,
+        "browserErrors": [],
+        "storedSessionDirectoriesAfter": ["session-rb-e2e-sibling"],
+        "archiveSetNoLongerContainsTarget": true
+      }
+    }
+  },
+  "dsh030rc4": {
+    "runtimeVersion": "0.3.0-rc.4",
+    "candidate": {
+      "pluginVersion": "1.3.1",
+      "source": "npm-pack tarball extracted and installed through the real DSH plugin manager",
+      "checksPassed": 13,
+      "observed": {
+        "toast": "已永久删除「未命名项目」的会话记录。",
+        "recycleBinEmpty": true,
+        "workspaceStillListed": true,
+        "siblingStillVisible": true,
+        "ungroupedPresent": false,
+        "pageNavigations": 1,
+        "hostStillRunning": true,
+        "browserErrors": [],
+        "browserWarnings": [],
+        "storedSessionDirectoriesAfter": ["session-rb-e2e-sibling"],
+        "archiveSetNoLongerContainsTarget": true
+      }
+    }
+  },
+  "automated": {
+    "npmRunCheck": {
+      "syntax": "passed",
+      "tests": 42,
+      "passed": 42,
+      "failed": 0,
+      "clientRefreshTests": 6
+    },
+    "realServiceIntegration": [
+      { "dshVersion": "0.4.0-alpha.1", "deletionProtocol": "reservation", "passed": 36, "total": 36 },
+      { "dshVersion": "0.3.0-rc.4", "deletionProtocol": "staged-jsonl", "passed": 36, "total": 36 }
+    ]
+  },
+  "limitations": [
+    "Screenshots and reports use isolated temporary DSH_HOME directories and synthetic conversations; no real user conversation or cache was deleted for this report.",
+    "DSH 0.4 owns session_projcache and exposes no public eviction API. The plugin refresh only corrects the sidebar list and deliberately leaves DSH-managed projection cache files untouched; orphan small cache records are an upstream lifecycle issue.",
+    "If the optional refresh API is unavailable or its refresh rejects, permanent deletion still succeeds. The window may keep a stale row until its next reconnect or reload."
+  ]
+}

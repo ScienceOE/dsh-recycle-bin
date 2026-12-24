@@ -5,7 +5,7 @@ Contributions, reproducible bug reports, and documentation improvements are welc
 ## Development setup
 
 - Node.js `^24.22.3 || >=26.13.1`.
-- Tested DSH hosts are `0.3.0-rc.4` (npm `latest`) and `0.4.0-alpha.1` (`alpha`). At the time of the `1.3.0` release, upstream had no non-prerelease stable version.
+- Tested DSH hosts are `0.3.0-rc.4` (npm `latest`) and `0.4.0-alpha.1` (`alpha`). At the time of the `1.3.1` release, upstream had no non-prerelease stable version.
 - No runtime dependencies need to be installed for the unit tests.
 
 Run the fast checks first:
@@ -35,7 +35,7 @@ The same 36 assertions run against whichever DSH the runner selects. The integra
 
 - Keep changes focused and explain the user-visible effect.
 - Add or update tests for behavior changes. Deletion-related changes must cover failure rollback, isolation of sibling sessions/project files, preview confirmation, content revalidation, and pending retry for generated-file cleanup.
-- Run `npm run check` and, for Host, storage, workspace, or lifecycle changes, `npm run test:integration` against both supported DSH versions. Use `DSH_BIN` to select a specific checkout or installed entry; CI runs a four-job Ubuntu/Windows × DSH 0.3/0.4 matrix.
+- Run `npm run check` and, for Host, storage, workspace, or lifecycle changes, `npm run test:integration` against both supported DSH versions. Client changes should extend `tests/client.test.mjs`; it executes the real browser bundle with no browser or React installation needed. Use `DSH_BIN` to select a specific checkout or installed entry; CI runs a four-job Ubuntu/Windows × DSH 0.3/0.4 matrix.
 - If you change DSH API usage, update the compatibility table, `engines.dsh`, and `CHANGELOG.md`.
 - Do not commit real screenshots, `.dsh` profiles, credentials, access tokens, or logs from a real DSH home.
 - Use synthetic fixtures only. Confirm screenshots have no personal paths, names, or session contents.

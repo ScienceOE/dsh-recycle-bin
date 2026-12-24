@@ -207,6 +207,23 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // A permanent delete committed by the Host must survive any failure to
+    // synchronize this window. DSH 0.4 deletes cold sessions in persistence
+    // without emitting session/disposed, so ask its public sessions service
+    // for a fresh Host-authoritative list after the RPC reports success.
+    // DSH 0.3 has no such service; absence of the API is not an error.
+    function refreshSessionList(ctx) {
+      try {
+        const sessions = typeof ctx.get === 'function' ? ctx.get('sessions') : undefined;
+        if (!sessions || typeof sessions.refresh !== 'function') return;
+        void Promise.resolve(sessions.refresh()).catch((error) => {
+          console.warn('[dsh-recycle-bin] session list refresh failed', error);
+        });
+      } catch (error) {
+        console.warn('[dsh-recycle-bin] session list refresh unavailable', error);
+      }
+    }
+
     function displayTitle(item, t) {
       return typeof item.title === 'string' && item.title.length > 0 ? item.title : t('untitled');
     }
@@ -935,6 +952,10 @@ window.__ModuleLoader__.load({
             sessionId: item.id,
             confirmationToken: item.preview && item.preview.token ? item.preview.token : null,
           });
+          // The deletion is already committed on the Host. Refresh even if this
+          // panel unmounted while awaiting the RPC, so the sidebar does not keep
+          // a stale "Ungrouped" row for a cold session.
+          if (result.ok) refreshSessionList(ctx);
           if (!aliveRef.current) return;
           setDeleting(false);
           if (result.ok) {

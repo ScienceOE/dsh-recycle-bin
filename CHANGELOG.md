@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.1] - 2026-12-24
+
+### Fixed
+
+- Permanent deletion of an archived cold session now refreshes DSH's Host-authoritative session list in the already-open window. On DSH `0.4.0-alpha.1`, deleting a cold session through the persistence reservation removes its logs without emitting `session/disposed`; the former client only removed its own recycle-bin row, so the sidebar could keep the stale summary under “Ungrouped” until reload or restart. The success path now calls the public optional `ctx.get('sessions').refresh()` once after the delete RPC returns `ok`, even if the recycle-bin panel unmounted while waiting.
+- Refresh failures are non-fatal by design. A missing sessions service or `refresh` function (as on DSH `0.3.0-rc.4`) is skipped silently; a synchronous throw or rejected refresh Promise is logged and never changes the successful deletion result, retries deletion, or shows a deletion error. Failed delete RPCs do not trigger the refresh.
+
+### Tests and compatibility
+
+- Added six Client behavior tests in `tests/client.test.mjs`, driving the actual `client.js` module-loader bundle with a minimal React hook runtime: refresh exactly once only after RPC commit; rejected refresh remains non-fatal; synchronous throw remains non-fatal; 0.3-style missing API variants skip safely; failed delete does not refresh; unmount during a pending committed delete still refreshes. `npm run check` now passes **42** tests.
+- Real-service integration was rerun: **36/36** assertions against DSH `0.4.0-alpha.1` and **36/36** against DSH `0.3.0-rc.4`.
+- Isolated stock Web UI acceptance with synthetic data, installing the packed candidate through the real plugin manager: on DSH 0.4 the pristine `1.3.0` reproduced the “Ungrouped” stale row after a successful delete, while `1.3.1` removed it without reload or Host restart; on DSH 0.3 permanent deletion still succeeded with no browser errors or warnings. See `verification/cold-delete-refresh-report.json` and `docs/verification.md`.
+
+### Known limit
+
+- DSH `0.4.0-alpha.1` exposes no public eviction API for its separate `session_projcache` store. This patch fixes the stale sidebar presentation and deliberately does not delete or rewrite that DSH-managed cache. Small orphan projection cache records may remain until upstream provides lifecycle handling; they do not make the deleted conversation openable or recreate rows after the authoritative list is refreshed.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added

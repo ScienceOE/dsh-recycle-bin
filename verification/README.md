@@ -1,11 +1,14 @@
 # Verification assets
 
-Current release evidence lives in [`docs/verification.md`](../docs/verification.md) and [`docs/screenshots/`](../docs/screenshots/):
+Current `1.3.1` release evidence lives in [`docs/verification.md`](../docs/verification.md) and [`docs/screenshots/`](../docs/screenshots/):
 
+- cold-deletion sidebar refresh report (`cold-delete-refresh-report.json`): isolated real-DSH `0.4.0-alpha.1` baseline `1.3.0` vs packed `1.3.1`, plus the `0.3.0-rc.4` UI deletion regression; all sessions/workspaces are synthetic and temporary homes are used
+- the two matching stock-Web screenshots (`cold-delete-sidebar-before-1.3.0.png`, `cold-delete-sidebar-after-1.3.1.png`) and the refreshed delete-safety board
+- `npm run check`: **42** passing tests, including six Client refresh behavior tests in `tests/client.test.mjs`
 - real-DSH `0.3.0-rc.4` integration report (`real-dsh-0.3.0-rc.4-report.json`, 36 assertions, guarded staging with write ownership)
 - real-DSH `0.4.0-alpha.1` integration report (`real-dsh-0.4.0-alpha.1-report.json`, 36 assertions, backend deletion reservation)
-- synthetic stock-Web screenshots from 1.2.0 on DSH 0.4.0-alpha.1; 1.3.0's DSH 0.3.0-rc.4 end-to-end UI measurements are recorded in the verification document
-- current delete-safety verification board and its HTML source
+- synthetic stock-Web screenshots from 1.2.0 and the 1.3.0 tracked-file cleanup measurements retained as historical evidence
+- current delete-safety verification board and its HTML source under `verification/report-src/`
 
 ## Reproduce
 
@@ -25,7 +28,7 @@ $env:DSH_RB_REPORT_COPY = "$PWD\verification\real-dsh-0.4.0-alpha.1-report.json"
 npm run test:integration
 ```
 
-Each run creates and removes its own temporary `DSH_HOME`; never point tests at a real DSH home. At the time of 1.3.0, upstream had no non-prerelease stable DSH published: npm `latest` was 0.3.0-rc.4 and `alpha` was 0.4.0-alpha.1. CI runs both versions on Ubuntu and Windows.
+Each run creates and removes its own temporary `DSH_HOME`; never point tests at a real DSH home. At the time of 1.3.1, upstream had no non-prerelease stable DSH published: npm `latest` was 0.3.0-rc.4 and `alpha` was 0.4.0-alpha.1. CI runs both versions on Ubuntu and Windows. The UI acceptance used separate fresh temporary homes and headless Chrome driven by `playwright-core`; its harness is not a dependency of the published package.
 
 ## Legacy filesystem demo
 
