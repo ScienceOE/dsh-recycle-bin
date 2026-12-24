@@ -48,7 +48,7 @@ Conventional Commit-style subjects such as `fix:`, `feat:`, `docs:`, `test:`, an
 
 1. Confirm `npm run check`, `npm run test:integration` against both DSH versions, and `npm pack --dry-run` pass.
 2. Confirm CI is green on Ubuntu and Windows for both the DSH 0.3.0-rc.4 and 0.4.0-alpha.1 matrix entries.
-3. Confirm `LICENSE`, `README.md`, `CHANGELOG.md`, and `SECURITY.md` are included in the tarball.
+3. Confirm `LICENSE`, `README.md`, `docs/README.zh-CN.md`, `CHANGELOG.md`, and `SECURITY.md` are included in the tarball.
 4. Publish with npm provenance from a trusted environment (for example, a protected GitHub Actions release workflow): `npm publish --provenance --access public`.
 5. Tag the exact released commit and publish GitHub release notes from `CHANGELOG.md`.
 6. Install the published package into a clean DSH profile and exercise list, restore, and deletion with synthetic data.

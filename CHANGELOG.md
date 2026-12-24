@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.2] - 2026-12-24
+
+### Documentation and packaging
+
+- Made the root `README.md` an English-only primary entry for GitHub and npm. Moved the complete Simplified Chinese guide to its own page at `docs/README.zh-CN.md`, with language links at the top of both pages and corrected relative links for screenshots, verification records, contribution docs, and licenses.
+- Included `docs/README.zh-CN.md` in the npm package and extended the existing package-layout test to guard the English-first root, the linked Chinese page, and the new packaged file. The suite remains at 42 tests.
+- Updated documentation cross-references and the Chinese guide's version notes for `1.3.2`.
+
+### Compatibility
+
+- Documentation and packaging only: plugin runtime files (`index.js`, `client.js`, `tracking.js`, locale, and bundle configuration) and the verified `1.3.1` behavior are unchanged.
+
 ## [1.3.1] - 2026-12-24
 
 ### Fixed
