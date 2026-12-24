@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>回收站 DSH 0.4 删除安全验证</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #eaf0f7; }
+  body { width: 1600px; font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif; color: #182436; }
+  .sheet { width: 1600px; min-height: 1160px; padding: 46px 58px 34px; background: linear-gradient(145deg, #ffffff 0%, #f6f9fe 100%); }
+  .mono { font-family: "Cascadia Mono", "Consolas", "Courier New", monospace; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; }
+  .kicker { font-size: 15px; letter-spacing: .15em; color: #245ca6; font-weight: 700; margin-bottom: 10px; }
+  h1 { font-size: 35px; line-height: 1.35; margin: 0; font-weight: 750; letter-spacing: -.01em; }
+  .sub { margin: 11px 0 0; color: #607086; font-size: 16px; line-height: 1.7; }
+  .accent { width: 72px; height: 5px; margin-top: 18px; border-radius: 999px; background: #2f6db5; }
+  .score { min-width: 278px; margin-top: 14px; padding: 17px 22px 15px; border-radius: 18px; color: #124f39; background: #e6f6ee; border: 1px solid #b8e1ce; }
+  .score b { display: block; font-size: 29px; line-height: 1.25; font-weight: 800; }
+  .score span { display: block; margin-top: 3px; font-size: 13px; font-weight: 650; }
+  .flow { display: grid; grid-template-columns: 1fr 30px 1fr 30px 1fr 30px 1fr 30px 1fr; align-items: stretch; margin-top: 26px; }
+  .step { border: 1px solid #d8e2ef; border-radius: 16px; padding: 15px 16px 14px; background: #fff; box-shadow: 0 8px 21px rgba(28, 63, 107, .055); }
+  .step.hot { border-color: #efc0b9; background: #fffafa; }
+  .step.good { border-color: #b8e1ce; background: #f7fdf9; }
+  .num { width: 28px; height: 28px; border-radius: 50%; background: #2f6db5; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; }
+  .step.hot .num { background: #c8443c; }
+  .step.good .num { background: #24815f; }
+  .step h2 { font-size: 17px; line-height: 1.4; margin: 10px 0 8px; font-weight: 750; }
+  .step p { font-size: 13px; line-height: 1.65; color: #5d6d82; margin: 0; }
+  .code { margin-top: 8px; border: 1px solid #dce5f0; border-radius: 9px; padding: 8px 9px; background: #f6f9fd; color: #203854; font-size: 11.5px; line-height: 1.55; word-break: break-all; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: #2f6db5; font-size: 23px; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: 1.08fr .92fr; gap: 22px; margin-top: 22px; }
+  .panel { border: 1px solid #d8e2ef; border-radius: 18px; background: #fff; padding: 19px 22px 18px; }
+  .panel h3 { margin: 0 0 12px; font-size: 19px; font-weight: 760; }
+  .panel .lead { margin: -5px 0 14px; color: #627389; font-size: 13.5px; line-height: 1.6; }
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+  .result { border: 1px solid #e0e8f2; border-radius: 11px; padding: 10px 12px; background: #f9fbfe; }
+  .result b { display: block; font-size: 13px; color: #1c3b60; }
+  .result span { display: block; font-size: 12px; line-height: 1.55; color: #607086; margin-top: 3px; }
+  .result.ok { background: #f5fcf8; border-color: #c7e8d7; }
+  .result.ok b { color: #176749; }
+  .result.no { background: #fff8f7; border-color: #f1ceca; }
+  .result.no b { color: #a9322a; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; margin-top: 14px; border-top: 1px solid #e5edf5; padding-top: 12px; font-size: 12.5px; line-height: 1.9; color: #34465a; }
+  .checks .col { display: flex; flex-direction: column; }
+  .checks span::before { content: "✓"; color: #1d8b64; font-weight: 800; margin-right: 7px; }
+  .tree { background: #f6f9fd; border: 1px solid #dce5f0; border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.86; color: #29415e; white-space: pre; }
+  .keep { color: #176749; font-weight: 700; }
+  .gone { color: #a9322a; font-weight: 700; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .note { margin-top: 12px; color: #52657b; font-size: 13px; line-height: 1.68; }
+  .pill { display: inline-block; margin-right: 6px; padding: 2px 9px; border-radius: 999px; background: #e9f2fe; color: #1c5b9e; font-size: 11.5px; font-weight: 700; }
+  .pill.red { background: #fceceb; color: #a9322a; }
+  .pill.green { background: #e6f6ee; color: #176749; }
+  .risks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; }
+  .risk { border: 1px solid #d8e2ef; border-radius: 13px; padding: 11px 13px 10px; background: #fbfdff; }
+  .risk b { display: block; font-size: 13px; color: #1c3b60; }
+  .risk span { display: block; font-size: 12px; line-height: 1.55; color: #607086; margin-top: 3px; }
+  .footer { display: flex; justify-content: space-between; margin-top: 20px; padding-top: 12px; border-top: 1px solid #dce6f0; color: #74859a; font-size: 12.5px; }
+  .footer .mono { font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="top">
+    <div>
+      <div class="kicker">DSH 0.4 · 回收站删除安全验证 · 当前版本 1.1.0</div>
+      <h1>真实 DSH 服务验证：只删除目标归档会话，其他数据保持原样</h1>
+      <p class="sub"><span class="mono">@scienceoe/dsh-recycle-bin@1.1.0</span> · DSH <span class="mono">0.4.0-alpha.1</span> · 隔离的临时 <span class="mono">DSH_HOME</span> · 真实 <span class="mono">workspaceRegistry</span> 与 JSONL <span class="mono">sessionPersistence</span></p>
+      <div class="accent"></div>
+    </div>
+    <div class="score"><b>25 / 25</b><span>真实服务集成断言通过 · 合成 fixture · 未接触真实 ~/.dsh</span></div>
+  </div>
+
+  <div class="flow">
+    <div class="step"><span class="num">1</span><h2>确认归档与空闲</h2><p>只接受 <span class="mono">archivedSessionIds</span> 中且没有运行中/活动工作的会话；闲置驻留 Agent 先精确释放。</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="num">2</span><h2>取得 DSH 删除预留</h2><p>要求后端报告 <span class="mono">capabilities().delete === true</span>。</p><div class="code mono">reserveDeletion(id)<br>write lock + cross-process lock</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="num">3</span><h2>清理注册表引用</h2><p>在工作区注册表的操作链内移除会话归属、归档项与 pin；失败则按原顺序回滚。</p></div>
+    <div class="arrow">→</div>
+    <div class="step hot"><span class="num">4</span><h2>后端持锁删除</h2><p>插件不拼接或移动目录。</p><div class="code mono">reservation.delete()<br>目标专属存储 → residue → rm</div></div>
+    <div class="arrow">→</div>
+    <div class="step good"><span class="num">5</span><h2>释放预留并核对</h2><p><span class="mono">release()</span> 幂等释放；目标从列表、归档集合和存储列表消失，其他数据保留。</p></div>
+  </div>
+
+  <div class="grid">
+    <section class="panel">
+      <h3>真实集成证据：读写真实 DSH 服务的结果</h3>
+      <p class="lead">测试脚本通过临时 profile 挂载一次性 driver，由真实 Host 服务创建会话、工作区和归档；随后调用插件现有 <span class="mono">createRecycleBinService(ctx)</span>。</p>
+      <div class="result-grid">
+        <div class="result ok"><b>工作区路径来自 environments</b><span>两个工作区各自解析到真实主目录，未读取已移除的 Workspace.path。</span></div>
+        <div class="result ok"><b>还原与重新归档正常</b><span>会话从归档集合移除，工作区归属保留；再次归档回到原状态。</span></div>
+        <div class="result ok"><b>目标从真实后端消失</b><span>真实 reservation 删除后，目标日志目录不存在，persistence.list() 不再包含目标。</span></div>
+        <div class="result no"><b>只删除目标专属数据</b><span>兄弟会话、另一个工作区会话、归档项与项目源文件均保留。</span></div>
+      </div>
+      <div class="checks">
+        <div class="col"><span>真实 JSONL 后端声明 delete 能力</span><span>真实会话日志已落盘</span><span>列表解析真实 environments 路径</span><span>还原、成员保持与再次归档</span><span>删除预留完成且目标目录消失</span><span>持久化列表仅移除目标</span><span>工作区环境仍可解析</span></div>
+        <div class="col"><span>目标位于真实归档集合</span><span>目标在删除前可删除</span><span>第二次归档成功</span><span>兄弟会话日志保持存在</span><span>其他工作区会话日志保持存在</span><span>归档与成员引用精确更新</span><span>工作区项目文件逐字节一致</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>删除前后：同一隔离 fixture 的实际可观察结果</h3>
+      <p class="lead"><span class="pill">合成数据</span><span class="pill red">已由真实 reservation 删除</span><span class="pill green">保留</span></p>
+      <div class="tree mono">workspaceRegistry
+  ws-alpha  <span class="keep">保留</span>
+    session-integration-target   <span class="gone">已删除并移出成员</span>
+    session-integration-sibling  <span class="keep">保留并仍在成员列表</span>
+  ws-beta   <span class="keep">保留</span>
+    session-integration-other    <span class="keep">保留且仍已归档</span>
+
+sessionPersistence（JSONL）
+  project-alpha/
+    session-integration-target/   <span class="gone">整个专属目录已删除</span>
+    session-integration-sibling/  <span class="keep">日志文件存在</span>
+  project-beta/
+    session-integration-other/    <span class="keep">日志文件存在</span></div>
+      <p class="note"><b>另外的 17 项 Host 单元测试</b>覆盖故障注入：写锁被占用、删除能力缺失、注册表写入失败、后端删除失败、旧版 staging 清理等。失败时工作区成员与归档顺序恢复，预留被释放，原日志仍在。</p>
+    </section>
+  </div>
+
+  <div class="risks">
+    <div class="risk"><b>DSH 版本</b><span class="mono">0.4.0-alpha.1</span><br>仅在真实安装版本上验证；预发布 API 仍可能变化。</div>
+    <div class="risk"><b>删除边界</b><span>只处理已归档会话存储与工作区引用；不删除工作区目录、其他会话或共享附件。</span></div>
+    <div class="risk"><b>安全失败</b><span>不支持删除的后端、被其他 writer 占用、缺少内部能力时明确拒绝。</span></div>
+    <div class="risk"><b>可复现</b><span class="mono">npm run check</span><br><span class="mono">npm run test:integration</span><br>CI：Ubuntu + Windows</div>
+  </div>
+
+  <div class="footer">
+    <span>验证记录：<span class="mono">verification/latest-real-dsh-report.json</span> · 截图来自隔离的合成环境，不含真实用户会话、路径或凭证</span>
+    <span class="mono">@scienceoe/dsh-recycle-bin · MIT · 2026-12-24</span>
+  </div>
+</div>
+</body>
+</html>

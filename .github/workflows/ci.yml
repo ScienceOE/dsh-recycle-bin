@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Install pinned DSH CLI for real-service integration
+        run: npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.1
+
+      - name: Run integration test against real DSH 0.4
+        run: npm run test:integration
+
+      - name: Verify npm package contents
+        run: npm pack --dry-run

@@ -1,15 +1,17 @@
-# Local runtime / generated verification artifacts (reproducible with `verification/isolation-demo.mjs run`)
+# Local runtime / generated demo artifacts (reproducible with `verification/isolation-demo.mjs run`)
 verification/demo/
 verification/last-run-summary.txt
 
-# Screenshots from the owner's real DSH profile contain real project names/paths.
-# The synthetic verification screenshots (verification-*.png) remain tracked.
-screenshots/recycle-bin-main.png
-screenshots/delete-confirmation.png
-screenshots/plugin-manager.png
+# Private screenshots from the owner's real DSH profile may contain real project
+# names, paths, or conversation contents. Public screenshots live in docs/screenshots.
+/screenshots/
 
 # Tooling / OS noise
 node_modules/
+coverage/
+*.tgz
 *.log
+.env
+.env.*
 Thumbs.db
 .DS_Store
