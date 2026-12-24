@@ -6,7 +6,9 @@ import path from 'node:path';
 import { GeneratedArtifactTracker, hashFile } from '../tracking.js';
 
 async function fixture(t, options = {}) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-rb-tracking-'));
+  // GitHub's Windows runner hands Node an 8.3 temp alias (RUNNER~1); the
+  // tracker records canonical real paths, so expectations use that same form.
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-rb-tracking-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const workspace = path.join(root, 'workspace');
   const stateDir = path.join(root, 'state');
