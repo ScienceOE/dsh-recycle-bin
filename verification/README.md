@@ -1,6 +1,6 @@
 # Verification assets
 
-Current runtime evidence (introduced and verified in `1.3.1`, unchanged by the documentation-only `1.3.2` release) lives in [`docs/verification.md`](../docs/verification.md) and [`docs/screenshots/`](../docs/screenshots/):
+Current runtime evidence (introduced and verified in `1.3.1`, unchanged by the documentation-only `1.3.2` and `1.3.3` releases) lives in [`docs/verification.md`](../docs/verification.md) and [`docs/screenshots/`](../docs/screenshots/):
 
 - cold-deletion sidebar refresh report (`cold-delete-refresh-report.json`): isolated real-DSH `0.4.0-alpha.1` baseline `1.3.0` vs packed `1.3.1`, plus the `0.3.0-rc.4` UI deletion regression; all sessions/workspaces are synthetic and temporary homes are used
 - the two matching stock-Web screenshots (`cold-delete-sidebar-before-1.3.0.png`, `cold-delete-sidebar-after-1.3.1.png`) and the refreshed delete-safety board

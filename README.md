@@ -5,74 +5,155 @@
 [![CI](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml/badge.svg)](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A community plugin for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) that adds a **Recycle bin** entry to the left sidebar for archived projects (DSH archives sessions).
+A community plugin for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) that adds a **Recycle bin** entry to the left sidebar for managing archived projects (in DSH, the archived object is a conversation).
 
 Starting with `1.2.0`, permanently deleting a conversation also removes the **unmodified local workspace files newly created by the Agent in that conversation**.
 
-Starting with `1.3.0`, one release supports both DSH `0.3.0-rc.4` (npm `latest` channel) and `0.4.0-alpha.1` (`alpha` channel) with the full new-file tracking, confirmation-token and cleanup behavior.
+Starting with `1.3.0`, one release supports both DSH `0.3.0-rc.4` (npm `latest` channel) and `0.4.0-alpha.1` (`alpha` channel), with the complete new-file tracking, confirmation-token, and safe-cleanup behavior.
 
-`1.3.1` is a Client synchronisation patch. After a permanent deletion is committed, the plugin asks DSH's public sessions service to refresh the sidebar list, so a cold archived conversation no longer lingers under “Ungrouped” in the already-open window. Deletion scope, confirmation and on-disk protocols are unchanged.
+`1.3.1` is a Client synchronisation patch: after a permanent deletion succeeds, the plugin refreshes the sidebar list through DSH's public sessions service, fixing the stale row left under “Ungrouped” in an already-open window after deleting an archived cold conversation. The deletion scope, confirmation flow, and on-disk deletion protocols are unchanged.
 
-`1.3.2` is a documentation and packaging-only release: this English README is the primary entry shown on GitHub and npm, and the complete Simplified Chinese guide is maintained on its own page. Runtime behavior is unchanged from `1.3.1`.
+`1.3.2` is a documentation and packaging patch: the root README on GitHub and npm became the English primary entry, the complete Simplified Chinese guide moved to its own page, and both pages gained language links at the top. Plugin runtime behavior is unchanged from `1.3.1`.
 
-![Recycle bin panel with synthetic archived projects in an isolated DSH instance](docs/screenshots/recycle-bin-panel.png)
+`1.3.3` is a documentation-only patch: the English README is now a complete guide mirroring the Chinese page section by section, with the same operating steps, examples, compatibility table, and verification detail rather than a condensed overview. Plugin runtime behavior remains unchanged from `1.3.1`.
 
-> Screenshot from an isolated DSH `0.4.0-alpha.1` instance with synthetic data. It contains no real user sessions or paths.
+![Recycle bin panel: synthetic archived data in an isolated DSH instance](docs/screenshots/recycle-bin-panel.png)
+
+> The interface screenshot uses synthetic data from an isolated DSH `0.4.0-alpha.1` instance and contains no real user conversations or paths.
 
 ## Features
 
-- Lists archived items with title, owning workspace, main directory, creation time, and the number of recorded new files.
-- Search across titles, workspaces, paths, and session IDs.
-- **Restore** immediately unarchives an item and returns it to its recorded workspace position without touching session storage or recorded artifacts.
-- **Delete forever** first reads a cleanup preview listing the Agent-created files that will be permanently deleted with the conversation. After confirmation it releases an idle resident Agent. DSH 0.4 removes the session through the persistence backend's locked deletion reservation. DSH 0.3's JSONL backend has no deletion API, so the plugin moves only the verified, session-owned JSONL folder into protected staging and removes it after the workspace registry update succeeds. Only after session deletion succeeds does it unlink previewed regular files whose SHA-256 still matches and remove recorded new directories only when empty.
-- **Refresh the sidebar after commit (1.3.1+):** once the Host RPC reports a successful permanent deletion, the plugin calls DSH 0.4's public `ctx.get('sessions').refresh()` so the open window establishes the authoritative list without reload or restart. DSH 0.3 and environments without this optional API skip it safely. A refresh failure is logged and never reported as a failed deletion.
-- **Conservative retention:** files present before the conversation started (even if the Agent edited them), generated files changed outside Agent turns, symbolic links, `.git/.hg/.svn` data, and files outside the observed working directories are preserved.
+- Lists archived projects that still exist, showing the title, owning workspace, main directory path, creation time, and the number of recorded newly created files.
+- Supports search by title, workspace, path, or session ID.
+- **Restore**: immediately unarchives the project and returns it to its original workspace and original position, without touching conversation logs or recorded artifacts.
+- **Delete forever**: first reads a cleanup preview of newly created files, listing the Agent-created files that will be permanently deleted with the conversation; after confirmation, it first releases an idle resident Agent. DSH 0.4 removes the conversation through the persistence backend's locked deletion reservation. DSH 0.3's JSONL backend has no deletion API, so the plugin instead moves the strictly ownership-verified conversation directory into protective staging and removes it after the workspace registry update succeeds. Only after the conversation has been successfully deleted does the plugin clean the regular files in the list whose hashes still match the records, and the Agent-created directories that have thereby become empty.
+- **Synchronise the sidebar after deletion**: starting with `1.3.1`, once the Host confirms a permanent deletion, the plugin immediately uses DSH 0.4's public `ctx.get('sessions').refresh()` to make the current window re-fetch the authoritative conversation list, so the deleted cold conversation no longer remains under “Ungrouped”. DSH 0.3 or environments without this capability skip it safely; a refresh failure never misreports a completed deletion as a failure.
+- **Conservative retention**: files present before the conversation started (even if edited by the Agent), artifacts changed by you or another program outside Agent turns, symbolic links, `.git/.hg/.svn` data, and files outside the observed working directories are never cleaned automatically.
+- Follows the host's light and dark themes, includes Simplified Chinese and English, and supports narrow layouts, keyboard focus, Esc cancellation, error notices, and success notifications.
 
 ## Install
 
-Requires **DSH `0.3.0-rc.4` or `0.4.0-alpha.1`** (`engines.dsh: ^0.3.0-rc.4 || ^0.4.0-alpha.1`); both are tested. At the time of the `1.3.2` release, upstream had not published a non-prerelease `@deepseek-ai/dsh`: npm `latest` points to `0.3.0-rc.4` and `alpha` points to `0.4.0-alpha.1`. Earlier DSH `0.2.x` releases are not supported. The SemVer range admits later stable releases on the same version lines, but those do not yet exist and must be retested when published.
+**Requires DSH `0.3.0-rc.4` or `0.4.0-alpha.1` (`engines.dsh: ^0.3.0-rc.4 || ^0.4.0-alpha.1`).** Both have been tested. As of the `1.3.3` release, upstream had not published a stable version without the `alpha`/`rc` suffix: the npm `latest` channel is `0.3.0-rc.4` and `alpha` is `0.4.0-alpha.1`. Earlier DSH `0.2.x` releases are not supported.
 
-Install `@jingwei12/dsh-recycle-bin` from DSH's plugin manager (or `install_bundle` with that package spec). For source installs, point the plugin manager at the absolute package directory or at an extracted `npm pack` tarball and enable row `dsh-recycle-bin`.
+### Install from npm
 
-Upgrading does not retroactively discover files created by old conversations. Back up data you need to keep and read the cleanup scope before relying on this feature.
+The package is [`@jingwei12/dsh-recycle-bin`](https://www.npmjs.com/package/@jingwei12/dsh-recycle-bin). In DSH's plugin management page, choose Add plugin and enter the package name, or call the plugin management tool:
 
-## Cleanup scope and safety
-
-**Removed or cleaned:** the conversation's DSH session storage and workspace archive/membership/pin references; recorded local files newly created by the Agent in its observed working directories, but only when they are still regular files with the recorded bytes; recorded new directories that are empty afterwards; and the conversation's tracking manifest after complete cleanup.
-
-**Preserved or outside this feature:** pre-existing files (including files edited by the Agent); generated files edited by you or another program outside Agent turns; files outside the observed working directories, on other hosts, or in temporary/system locations; symlinks; DSH attachment objects, caches and search indexes; independent child-subagent session records; and external effects such as Git commits/pushes, npm releases, deployments, messages, or installed global software. A content hash is not a secure erase guarantee and does not cover filesystem logs or backups.
-
-The plugin records a baseline before the first local tool call of each Agent turn and compares new paths when that turn stops. Files from local subagents are attributed to the Agent tree's root conversation. Sessions that predate the active `1.2.0+` tracker have no reliable manifest and are shown as untracked. Scans stop at 50,000 entries per directory tree and report a tracking gap; a preview with gaps is not guaranteed complete. The preview shows absolute candidate paths, retained-file counts, and gaps. Its confirmation token binds those paths and hashes; a changed candidate set requires re-review, and each file is verified again immediately before unlink. Only `unlink` on confirmed regular files and `rmdir` on empty tracked directories is used; no recursive workspace deletion is performed. See the [Simplified Chinese guide](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/README.zh-CN.md) for the complete Chinese contract and additional implementation details.
-
-Tracking manifests live under `DSH_HOME/state/dsh-recycle-bin/sessions/` and store paths, hashes, metadata, and status flags, not file contents. Successful cleanup removes the manifest. Restoring a conversation keeps it; uninstalling the plugin does not remove existing manifests.
-
-The plugin reads workspace directories through `workspace.path` on DSH 0.3 and `workspaceRegistry.environments.mainDirectory()` on DSH 0.4. On DSH 0.4 deletion uses `sessionPersistence.reserveDeletion()`. On DSH 0.3.0-rc.4 the JSONL backend has neither `capabilities()` nor a deletion API; after the archived, idle, released session's JSONL snapshot, exact encoded-session folder name, non-symlink directory type, and registry internals pass their checks, the plugin takes DSH's own cross-process write ownership through `persistence.open(sessionId, 'write')`. While holding it, the plugin renames that single session folder into plugin-owned hidden staging and updates archive/membership/pin references on the registry operation chain. A registry failure restores the folder and membership/archive order, releases ownership, and touches no generated files. After a successful registry update the plugin releases write ownership and removes the staged folder; failed staging removal is retried at startup by scanning `DSH_HOME` for the plugin's dedicated staging directories. Generated-file cleanup still uses only `unlink` on confirmed regular files and non-recursive `rmdir` on empty tracked directories.
-
-**Sidebar state and projection-cache residue (1.3.1):** the sidebar refresh runs once only after the permanent-delete RPC returns `ok`, even if the recycle-bin panel unmounted while waiting. It is never sent after a failed RPC, and the plugin neither listens to private removal events nor edits another plugin's memory. A synchronously throwing or rejecting refresh is contained; it cannot turn a committed deletion into an error or submit a second deletion. If the optional capability is unavailable or the refresh request itself fails, the window may still show the stale row until its next reconnect, reload or restart. DSH 0.4's `session_projcache` is a separate DSH-managed store with no public eviction API in `0.4.0-alpha.1`; permanent deletion can leave small orphan projection-cache JSON files behind. They do not make the deleted conversation openable or recreate sidebar rows once the authoritative list is refreshed. This patch does not delete that cache directly; orphan eviction remains an upstream DSH lifecycle issue.
-
-The plugin retains two explicitly capability-checked private integration points for operations DSH does not expose publicly: the workspace registry operation chain and the AgentLoop per-session lifecycle effect. If session deletion fails, **workspace files are not touched**. If the session is deleted but generated-file cleanup fails, the manifest stays pending and startup retries the cleanup. See [SECURITY.md](SECURITY.md) for private vulnerability reporting and [CHANGELOG.md](CHANGELOG.md) for version changes.
-
-## Development
-
-Requires Node.js `^24.22.3 || >=26.13.1` (both tested DSH versions have the same requirement).
-
-```powershell
-npm test                    # unit, client behavior, and package manifest tests
-npm run check               # syntax checks + all tests
-npm run test:integration    # real DSH services; uses dsh on PATH or DSH_BIN
-npm pack --dry-run          # inspect the npm package contents (runs check first)
+```json
+{ "action": "install_bundle", "target": "@jingwei12/dsh-recycle-bin" }
 ```
 
-The suite has **42 tests**, including six Client refresh behavior tests and a package layout check. Real-service integration runs the same 36 assertions against DSH `0.3.0-rc.4` and `0.4.0-alpha.1`; see [CONTRIBUTING.md](CONTRIBUTING.md) for both-version setup. CI runs both versions on Ubuntu and Windows. Detailed evidence, screenshots, and upstream limits are recorded in [docs/verification.md](docs/verification.md), and release history is in [CHANGELOG.md](CHANGELOG.md).
+### Install from source or an offline package
 
-Contributions are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately as described in [SECURITY.md](SECURITY.md), without real session content or exploit details in a public issue.
+1. Clone this repository (or run `npm pack` to create a tarball and extract it).
+2. In DSH's plugin management page, choose Add local plugin directory; or call `install_bundle` with `target` pointing to the absolute path of the package directory.
+3. Confirm that the plugin row `dsh-recycle-bin` is enabled; restart DSH if the page has not refreshed yet.
 
-## Documentation
+Before upgrading, read the [Cleanup scope](#cleanup-scope-important) and known limitations below, and back up `~/.dsh` and any workspace data you need to keep. **Upgrading itself does not retroactively discover which files older conversations created.**
 
-- [English README](README.md) (this page, the default on GitHub and npm)
-- [Chinese (Simplified) guide](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/README.zh-CN.md) — complete Chinese installation, scope, safety, compatibility, and development guide
-- [Verification record and screenshots](docs/verification.md)
-- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+## Usage
+
+1. Click **Recycle bin** (trash-can icon) in the left sidebar.
+2. Find the archived project in the list:
+   - Click **Restore** to return the project to its workspace.
+   - Click **Delete forever**, wait for the newly created file preview to load, review the absolute paths to be deleted, the number of retained files, and any gap warnings, then confirm. This action cannot be undone.
+3. Click **Back to conversation** to return to the normal chat view.
+
+### An example
+
+You ask the Agent in a conversation to create `report.html`, `assets/page.css`, and a referenced image. The plugin records these files as new artifacts during the conversation. Archiving the conversation does not delete them, and neither does restoring it. On permanent deletion, the confirmation dialog lists these three files and their absolute paths; after you confirm, DSH deletes the conversation records, the plugin deletes the three unmodified files, and then removes the `assets` directory that has become empty as a result.
+
+If `index.html` already existed and the Agent only modified it, it does not appear in the deletion list. If you later edit `report.html` or replace the image, that file is preserved as well.
+
+## Cleanup scope (important)
+
+### What gets cleaned
+
+1. **Conversation records**: the plugin manages archived DSH conversations. Permanent deletion removes the conversation's dedicated storage (for example, `sessions/<encoded-project-path>/<session-ID>/` in the JSONL backend) and the workspace archive, membership, and pin references. DSH 0.4 lets the persistence backend delete the storage; DSH 0.3 uses the verified staging fallback described below and moves and deletes only that conversation's own storage directory.
+2. **Local files newly created by the Agent**: starting with `1.2.0`, before the first local tool call of each turn the plugin records a baseline of the current working directory, then compares newly added paths when the turn stops. New regular files and directories are attributed to the root conversation that started that subagent tree; the confirmation dialog shows **the complete candidate list for the current on-disk state**, including absolute paths. After confirmation, it deletes only candidate files that are still regular files, are not symbolic links, and whose SHA-256 matches the records; it removes only tracked directories that have thereby become empty. HTML pages, source code, stylesheets, images, exported documents, and similar items newly created by the Agent are all handled by this rule.
+3. **Conversation-specific tracking records**: after complete cleanup, the plugin removes that conversation's manifest. If deleting a file fails, the manifest is marked for retry and is verified and cleaned again at the next plugin startup.
+
+### What is not cleaned or undone
+
+- **Pre-existing files**: files already present in the conversation baseline are never subject to automatic cleanup, even if the Agent edited them. The plugin does not roll back old files or restore Git history.
+- **Artifacts modified later by you or another program**: tracked files changed outside Agent turns are permanently preserved, even when the conversation is deleted, and the plugin does not overwrite them; the preview shows the number retained. If you edit the same artifact while the Agent is still executing, during the same turn, that race cannot be reliably distinguished; review the list before confirming.
+- **Outside the workspace scope**: only files created in the current conversation's working directory, and in newly entered working directories the conversation switched into, are tracked. Files written by a shell, an external MCP, or another plugin in other directories, temporary directories, system directories, or on another machine are outside the guarantee; the conversation working directory itself and pre-existing directories are never deleted.
+- **DSH's own shared assets**: uploaded or returned image and file attachments remain under `DSH_HOME/attachments/v1` (content-addressed, and possibly shared by a fork or a continued conversation); DSH maintains its projection cache, request image cache, and search indexes itself, and the plugin does not directly delete those internal data.
+- **Subagent conversation storage**: files newly created by subagents are attributed to the root conversation and cleaned together with it, but each local subagent's independent conversation records are not currently cascade-deleted; handle them separately in DSH if you do not want to keep them.
+- **External side effects**: Git commits or pushes, npm releases, website deployments, emails or messages, installed global software, environment variables, credentials, and similar effects cannot be undone by reverting a conversation, and the plugin does not attempt to undo them. Deleting a conversation does not undo all of its external effects.
+
+### When tracking starts
+
+The newly created file list depends on turns that this plugin `1.2.0+` actually observed in the Host, and historical attribution cannot be reconstructed reliably. Conversations that already existed before upgrading, or files newly created by the Agent before the plugin was installed or enabled, have no baseline; the preview explicitly shows that there is no tracking record, in which case only the conversation records are deleted. A first scan exceeding `50,000` directory entries, an unreadable working directory, or a turn in which the plugin did not participate leaves a tracking gap and shows a warning; **a list with gaps must not be treated as complete**. After upgrading, verify once in a new conversation before relying on linked cleanup.
+
+## Safety boundaries and known limitations
+
+- Only conversations in the archive set can be permanently deleted; unarchived conversations, invalid IDs, and conversations that are running or still have active work are rejected. When there is a running turn, subagent, background job, or schedule, the list shows the reason and disables deletion.
+- The storage removed by permanent deletion includes messages, tool calls, titles, and more. DSH 0.4 cleans it through the persistence backend; DSH 0.3 has no native deletion API, so the plugin cleans it after strict verification. Pre-existing workspace files and shared attachments are not part of the deleted conversation storage. DSH's full-text search index and projection cache are derived data that DSH maintains itself and that the plugin does not directly rewrite; permanent deletion may leave small orphan projection-cache records behind, and they do not make a deleted conversation available as openable history again.
+- **When an already-open window updates**: starting with `1.3.1`, one public conversation-list refresh is triggered only after the permanent-delete RPC reports success, even if the recycle-bin panel unmounted while waiting; a failed deletion does not trigger a refresh. A synchronous throw or Promise rejection from the refresh only logs a warning and does not change the successful deletion result or retry deletion. If the refresh itself fails, the current window may still show stale rows, which the next reconnect, interface reload, or DSH restart clears. The plugin neither listens to nor fabricates private removal events. DSH `0.4.0-alpha.1`'s `session_projcache` has no public eviction interface; this patch only corrects the list display and does not clean that cache. Periodic reclamation of orphan caches requires a lifecycle mechanism from upstream DSH.
+- For an archived but still resident idle Agent in the current process, the plugin uses its per-conversation lifecycle effect to perform the same cleanup as `AgentHandle.dispose()` (cancel, settle, close the session writer, and unregister the Agent and conversation), confirms that it is released, and only then requests deletion. If the current DSH version's internal layout is unavailable, the plugin conservatively refuses deletion and asks you to restart instead of guessing or force-deleting. Restore is not subject to these restrictions.
+- The deletion protocol is selected by runtime capability. DSH 0.4 requires the backend to declare `capabilities().delete === true` and implement `reserveDeletion()`; a backend that does not satisfy this is shown as not supporting deletion, and the plugin does not directly change files. DSH `0.3.0-rc.4`'s JSONL backend has neither `capabilities()` nor `reserveDeletion()`. The plugin only proceeds when the snapshot is JSONL, the conversation directory name exactly equals the encoded SessionId, the directory is not a symbolic link, the conversation is archived and idle, and the resident Agent has been released; it then obtains DSH's own cross-process write ownership through `persistence.open(sessionId, 'write')`. While holding that ownership, it renames the single conversation directory into the plugin's reserved hidden staging directory and removes the archive, membership, and pin references inside the workspace registry's operation chain. If the registry update fails, the plugin restores the directory and releases write ownership without touching workspace files; on success, it releases write ownership before deleting the staging directory. If staging deletion fails, the conversation has already been removed from the registry, the residual directory is cleaned again at the next startup across the plugin-specific staging directories under `DSH_HOME`, and the interface explicitly reports the conversation-storage residue.
+- The confirmation token binds the paths in the preview and the SHA-256 of every candidate file. If the file or directory list changes after the preview, re-review is required; immediately before actual deletion, the file type and hash are checked again. Cleanup only uses `unlink` on confirmed regular files and `rmdir` to remove empty directories only; it never recursively deletes a non-empty directory. Version-control directories such as `.git/` never enter the baseline list.
+- Tracking manifests are stored under `DSH_HOME/state/dsh-recycle-bin/sessions/` and contain only the conversation ID, absolute paths, sizes, timestamps, file hashes, and retained or gap status; they do not store file contents. The manifest for a successfully deleted conversation is cleared; restoring a conversation does not clear it. Uninstalling the plugin does not automatically delete existing manifests; you can clean that directory manually if desired.
+- A content hash only proves that the file still matches the content last written by the Agent, not that old data blocks are absent from lower filesystem layers or backups; it is not a secure-erase tool. Symbolic links themselves and read-only or permission-protected files that cannot be deleted are not forcibly taken over; a failed deletion leaves a pending-retry state and is reported.
+- The shared prerequisites of the deletion flow are: reject a conversation that is running or has active work → release an idle resident Agent → verify the current artifact preview and confirmation token. After that, execution follows the capabilities of each version:
+  - **DSH 0.4**: acquire a persistence-backend deletion reservation (holding the write lock and cross-process lock) → remove archive and conversation-membership references inside the registry operation chain → call `delete()` so the backend moves out and cleans the conversation's dedicated storage → release the reservation → verify hashes and delete the confirmed newly created files and empty directories. If the registry write or backend deletion fails, workspace membership and archive order are restored and the reservation is released; **workspace files are completely untouched at that point**.
+  - **DSH 0.3**: verify the JSONL conversation directory's ownership, obtain and hold DSH's write ownership → rename the verified conversation directory into protective staging → remove archive and conversation-membership references inside the registry operation chain → release write ownership and delete that conversation directory from staging → verify hashes and delete the confirmed newly created files and empty directories. If the registry update fails, workspace membership and archive order are restored first, the conversation directory is moved back, and then write ownership is released; **likewise, no artifacts are deleted in that case**.
+- If a conversation was successfully deleted but cleaning a newly created file fails, the manifest is retained for retry and the uncleaned count is reported explicitly. The plugin never treats a workspace directory as conversation storage to delete; DSH 0.3's fallback path only moves and deletes the verified single conversation-storage directory. New-file cleanup still only uses `unlink` on confirmed regular files and `rmdir` on empty newly created directories, and never recursively deletes a workspace.
+- The plugin registers an authenticated DSH Connection RPC channel `/dsh-recycle-bin` (`list`, `restore`, `inspect`, `delete`), one left-sidebar entry, and one main panel. It listens to `tools/pre-execute` to obtain baselines and to `agent/turn-stopping` / `agent/disposed` to record newly created files; it does not modify model messages, the tool list, or presets.
+- On DSH 0.4, version `1.3.x` still sweeps plugin staging directories left by older versions or by abnormal exits; on DSH 0.3, that sweep is also the retry path after a failed staging deletion. The sweep checks only known conversation-storage roots and the plugin-specific hidden directories named `.…-dsh-recycle-bin-staging` under `DSH_HOME`, and never touches a workspace or other data.
+
+## Compatibility
+
+| Plugin version | DSH version | Status |
+| --- | --- | --- |
+| `1.3.1` | `0.3.0-rc.4` (`latest`) | ✅ Verified: 36 real-DSH service integration assertions passed; actual permanent deletion through the isolated stock Web UI succeeded, with no interface or browser-console errors or warnings, and the workspace and sibling conversation were preserved |
+| `1.3.1` | `0.4.0-alpha.1` (`alpha`) | ✅ Verified: 36 real-DSH service integration assertions passed; in the isolated stock Web UI, after permanently deleting an archived cold conversation, the same page needed no reload or restart, the sidebar showed no “Ungrouped” ghost row, and only the target conversation directory was removed from disk |
+| `1.3.x` declared range | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | Tested `0.3.0-rc.4` and `0.4.0-alpha.1`; other prerelease builds in the same range were not individually tested, and DSH prerelease APIs may still change |
+| `1.2.x` | `0.4.0-alpha.1` | ✅ Verified: real desktop Host activation, tracking unit tests, and real-DSH service integration tests on an isolated instance |
+| `1.2.x` declared range | `^0.4.0-alpha.1` | Only `0.4.0-alpha.1` was tested; DSH prerelease APIs may continue to change |
+| `1.1.x` | `0.4.0-alpha.1` | Older version; deletes conversation records only and does not clean artifacts |
+| `1.0.x` | `0.3.0-rc.4` | Older version; does not support current DSH 0.4 |
+
+**About “stable releases”:** as of the `1.3.3` release, there is no version of `@deepseek-ai/dsh` in the upstream npm registry without a prerelease suffix; the `latest` tag itself points to `0.3.0-rc.4`. This documentation therefore verifies the official current default channel version and the current alpha version, and cannot claim to have tested a stable release that does not yet exist. The declared SemVer range covers later stable releases on the same version lines, but compatibility tests must be rerun once they are actually published.
+
+Version `1.3.x` resolves workspace directories through `workspace.path` on DSH 0.3 and `workspaceRegistry.environments.mainDirectory()` on DSH 0.4; storage deletion uses the verified staging fallback or `sessionPersistence.reserveDeletion()`, respectively. `1.3.1`'s sidebar synchronisation uses only DSH 0.4's public client service `sessions.refresh()` and treats that service as optional. The plugin still has two dependencies on DSH internal structures for operations DSH does not yet expose publicly: the workspace registry's operation chain and state writes, and AgentLoop's per-conversation lifecycle effect. Both have runtime capability checks and fail conservatively. File tracking uses `tools/pre-execute`, `agent/turn-stopping`, `agent/disposed`, and working-directory queries available in both DSH generations. After an upgrade, if tracking is unavailable it will leave gaps or records may be missing, so verify first in an isolated workspace; if deletion is unavailable after an upgrade, use **Restore** first and do not manually delete DSH storage files.
+
+## Verification and screenshots
+
+Verification records for the current version are in [`docs/verification.md`](docs/verification.md), and synthetic interface screenshots are in [`docs/screenshots/`](docs/screenshots/). Verification covers:
+
+- Unit tests, Client behavior tests, and fault injection (`1.3.3`: **42 tests** in total): the original 36 cover conversation isolation, permission and capability checks, rollback, attribution of newly created files and empty directories, updates by the same Agent across turns, preservation after later user edits, manifests across instance restarts, expired tokens, retries after deletion failures, scan-limit gaps, Host-listener attribution, and the DSH 0.3 staging fallback's token confirmation, write-ownership contention rejection, registry-failure recovery, and path-ownership rejection, among others. The six Client tests cover refreshing only after the delete RPC commits, retaining the successful deletion when a refresh rejects or throws synchronously, safe skipping on 0.3 with no service or no `refresh`, no refresh after a failed deletion, and still refreshing the sidebar when the panel unmounts while waiting for deletion.
+- Real-service integration tests: separate isolated Web Hosts are started on real DSH `0.3.0-rc.4` and `0.4.0-alpha.1` with temporary `DSH_HOME` directories, mounting the real `workspaceRegistry` and JSONL `sessionPersistence`; the plugin's actual `createRecycleBinService()` and persistent tracker create synthetic HTML/CSS, archive, preview, verify an incorrect token, and confirm deletion. **All 36 assertions pass on each version**, and both assert that only the target conversation storage and tracked newly created artifacts disappear while the original source files and sibling conversations remain. **The tests never read or write the real `~/.dsh`.**
+- Real interface and Host (`1.3.1`): the npm-packed artifact was installed into fresh temporary DSH `0.4.0-alpha.1` and `0.3.0-rc.4` profiles, and the real stock Web interface was used to permanently delete a synthetic cold conversation created through the real `workspaceRegistry` and `sessionPersistence`. On 0.4, baseline `1.3.0` showed a stale row under “Ungrouped” after deletion succeeded and the recycle bin was emptied; after the fix, the same page loaded only once and the original Host kept running, the sidebar had no “Ungrouped”, the workspace and sibling conversation remained, and disk inspection showed only the target conversation directory removed. Deletion also succeeded on 0.3 with no browser errors or warnings, the target storage was removed, and the sibling was preserved. `1.3.0` was also verified for linked cleanup of newly created files in isolated DSH `0.3.0-rc.4` (cancelling preserved four newly created files and two empty directories; confirming actually cleaned them while preserving the modified artifact and existing pages). Synthetic data and records are in [`docs/verification.md`](docs/verification.md) and [`verification/cold-delete-refresh-report.json`](verification/cold-delete-refresh-report.json); CI tests both DSH generations on Ubuntu and Windows.
+
+## Development and testing
+
+Requires Node.js `^24.22.3 || >=26.13.1` (the two tested DSH versions have the same requirement).
+
+```powershell
+npm test                         # unit, Client behavior, and package manifest tests
+npm run check                    # syntax checks + unit tests
+npm run test:integration         # real DSH integration; uses dsh on PATH, or an executable / lib/bin.js via DSH_BIN
+npm pack --dry-run               # inspect the npm package contents (runs check first)
+```
+
+If the required DSH CLI is not installed locally, you can install both pinned versions in sequence in the repository directory and run the integration tests for each (`--no-save --package-lock=false` does not write to the package manifest or lockfile):
+
+```powershell
+npm install --no-save --package-lock=false @deepseek-ai/dsh@0.3.0-rc.4
+npm run test:integration
+npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.1
+npm run test:integration
+```
+
+You can also leave your local installation untouched and point `DSH_BIN` directly at another DSH's `lib/bin.js` or executable. CI uses the two-generation matrix of `0.3.0-rc.4` and `0.4.0-alpha.1`; other versions in the declared range were not individually tested.
+
+The old pure-mock filesystem demonstration can still be reproduced with `node verification/isolation-demo.mjs run`; it only operates on the synthetic fixture under `verification/demo/`, which is ignored by `.gitignore`.
+
+Contributions are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report security issues privately as described in [SECURITY.md](SECURITY.md), and do not include real conversation contents or exploit details in a public issue.
+
+See [CHANGELOG.md](CHANGELOG.md) for version changes.
 
 ## License
 

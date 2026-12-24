@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.3] - 2026-12-24
+
+### Documentation
+
+- Replaced the condensed English root README with a complete English counterpart to the Chinese guide. Both now follow the same section hierarchy and cover the same material: features, npm and offline installation, usage and a worked example, exactly what is and is not cleaned, when tracking starts, safety boundaries and known limitations, the full compatibility table and upstream prerelease caveat, verification and screenshots, development and testing, contribution guidance, and licensing.
+- Preserved the same Markdown treatment alongside the prose: the overview screenshot and caption, JSON and PowerShell examples, compatibility table, nested deletion-flow steps, and the per-version lists of cleaned, preserved, and unsupported items. This is now a documentation-only `1.3.3` patch; runtime code remains identical to verified `1.3.1`.
+- Updated version notes on both language pages and in the verification index for `1.3.3`.
+
+### Tests
+
+- Extended the existing package-layout test to guard the English primary guide as a full counterpart: the exact English heading outline is asserted, the English and Chinese pages must have equal counts of headings, fenced-code markers, images, table rows, blockquotes, top-level and nested bullets, ordered list items, and Markdown links, and the English guide must remain longer than 3,000 words. The suite still has 42 tests.
+
 ## [1.3.2] - 2026-12-24
 
 ### Documentation and packaging
