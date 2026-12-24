@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-rb-integration-'));
+const tempRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-rb-integration-')));
 const home = path.join(tempRoot, 'home');
 const fixture = path.join(tempRoot, 'fixture');
 const reportPath = path.join(tempRoot, 'result.json');

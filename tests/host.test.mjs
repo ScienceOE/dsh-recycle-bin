@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promises as fs } from 'node:fs';
+import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -129,7 +129,9 @@ function makePersistence(snapshots, { deleteSupported = true, reserveError = nul
 function makeFixture({
   archived, titles = {}, agents = {}, failState = false, deleteSupported = true, reserveError = null, deleteError = null,
 } = {}) {
-  const root = path.join(os.tmpdir(), `dsh-recycle-bin-test-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  // Canonicalize the existing temp ancestor: Windows CI exposes it as an 8.3
+  // alias (RUNNER~1), while the tracker records canonical real paths.
+  const root = path.join(realpathSync(os.tmpdir()), `dsh-recycle-bin-test-${process.pid}-${Math.random().toString(36).slice(2)}`);
   const sessions = path.join(root, 'sessions');
   const workspaceRoot = path.join(root, 'work');
   const workspace = new FakeWorkspace({
