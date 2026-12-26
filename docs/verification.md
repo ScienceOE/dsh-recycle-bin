@@ -1,8 +1,27 @@
-# 1.3.1 验证记录与截图
+# 验证记录与截图
 
-本页记录 **2026-12-24** 对 `@jingwei12/dsh-recycle-bin@1.3.1` 的补丁验证，并保留 `1.3.0` 的删除安全基线。所有新验证均使用隔离的临时 `DSH_HOME`、合成会话与合成工作区，不包含真实用户会话、凭证、缓存或真实工作区删除。
+本页记录 **2026-12-24** 对 `@jingwei12/dsh-recycle-bin@1.3.1` 的补丁验证、`1.3.0` 的删除安全基线，以及 **2026-12-26** 对更新后的 DSH 渠道版本做的兼容性回归。所有新验证均使用隔离的临时 `DSH_HOME`、合成会话与合成工作区，不包含真实用户会话、凭证、缓存或真实工作区删除。
 
-> `1.3.2`、`1.3.3` 与 `1.3.4` 仅调整文档、文档契约测试、语言版本和 npm 打包清单。`1.3.3` 将英文根 README 补全为与中文页逐节对等的完整指南；`1.3.4` 在逐项对照源码审校后更正了追踪缺口条件、确认令牌有效期、清单字段、回滚失败报告、暂存递归删除范围及验证链接等表述，并把文档契约测试加入 `npm run check`（共 **43 项**）。插件运行与客户端代码和已验证的 `1.3.1` 相同；下面保留 `1.3.1` 的实际发布验证证据。
+> `1.3.2`、`1.3.3` 与 `1.3.4` 仅调整文档、文档契约测试、语言版本和 npm 打包清单。`1.3.3` 将英文根 README 补全为与中文页逐节对等的完整指南；`1.3.4` 在逐项对照源码审校后更正了追踪缺口条件、确认令牌有效期、清单字段、回滚失败报告、暂存递归删除范围及验证链接等表述，并把文档契约测试加入 `npm run check`（共 **43 项**）。`1.3.5` 在 DSH 发布新版本后更新了实测兼容性、CI 矩阵和文档，插件运行与客户端代码仍与已验证的 `1.3.1` 相同；下面保留各次实际验证证据。
+
+## 1.3.5 对 DSH 0.3.0-rc.5 与 0.4.0-alpha.2 的兼容性回归
+
+**结论：插件 `1.3.4` 的未改动运行代码在两代新版 DSH 上均通过真实服务和 stock Web 界面验证，无需修改代码；`1.3.5` 只更新兼容性文档、文档测试期望和版本/CI 元数据。**
+
+验证时 npm 渠道已更新为：
+
+| DSH 渠道 | 版本 | 插件 `1.3.4` 运行结果 |
+| --- | --- | --- |
+| `latest` | `0.3.0-rc.5` | ✅ 真实服务 36/36、stock Web 界面 34/34 |
+| `alpha` | `0.4.0-alpha.2` | ✅ 真实服务 36/36、stock Web 界面 34/34 |
+
+- **真实 DSH 服务集成**：把两个新版本的 `@deepseek-ai/dsh` CLI 分别安装到临时目录，用 `DSH_BIN` 指向它并运行 `npm run test:integration`。每代均使用独立的临时 `DSH_HOME`、真实 `workspaceRegistry`、JSONL `sessionPersistence` 和本插件实际服务/追踪器，**各 36/36 项断言通过**。DSH 0.3 走写所有权与受校验暂存回退，DSH 0.4 走后端 `reserveDeletion()`；两边都确认仅目标会话存储和已确认生成物被清理，原有文件、兄弟会话及其他工作区保留。机器可读记录见 [`real-dsh-0.3.0-rc.5-report.json`](../verification/real-dsh-0.3.0-rc.5-report.json) 与 [`real-dsh-0.4.0-alpha.2-report.json`](../verification/real-dsh-0.4.0-alpha.2-report.json)。
+- **真实 stock Web 界面**：在全新的临时 `DSH_HOME` 中初始化 stock `web` profile，把待测插件链接进临时 profile，挂载仅在测试中存在的 fixture driver，用真实 `workspaceRegistry`、`sessionPersistence` 与 `GeneratedArtifactTracker` 创建两个合成已归档会话（一个已追踪新生成的 `report.html`、`assets/style.css`、`assets/hero.svg` 与新建 `assets/` 目录，且已有 `index.html`；另一个没有追踪记录），再由无头 Chrome 通过真实回收站面板操作。测试没有使用任何真实用户数据，也没有把凭据输入页面。
+  - **每代 34/34 项断言通过**。已追踪会话：预览只列出 3 个新生成文件、不列原有 `index.html`；确认后实际删除这些文件与变空的 `assets/`，原有 `index.html` 逐字节不变，目标会话存储被移除、清单清除、兄弟会话保留，成功通知报告清理 3 个文件和 1 个空目录。无追踪记录的会话：确认框明确写明只删除会话记录；确认后目标存储移除、兄弟会话保留。
+  - 两次删除后，**已打开的侧栏均没有「未分组」残影**；页面未重载、未导航，原 Host 进程全程存活；`pageerror`、控制台 error 与 warning 均为空。原始汇总见 [`dsh-0.3.0-rc.5-ui-report.json`](../verification/dsh-0.3.0-rc.5-ui-report.json) 与 [`dsh-0.4.0-alpha.2-ui-report.json`](../verification/dsh-0.4.0-alpha.2-ui-report.json)。
+- **静态核对**：两代新版的已安装客户端包 `dsh-api-session-controller` 中，公开 `sessions.refresh()` 仍委托给 `manager.refreshList()`；本机已更新的 DSH Desktop `0.4.0-alpha.2` 的真实 `plugin_manager/list_bundles` 中，`@jingwei12/dsh-recycle-bin@1.3.4` 为已启用、已安装且无兼容错误。
+- **上游变更阅读**：读取了 `0.4.0-alpha.2` 随包升级指南。该版把 `workspace/session-stop` 的负载改为 `{ sessionIds }` 并用于永久删除释放；插件不监听这个事件，而是在删除前走自己的已验证 Agent 释放路径，真实服务和界面删除均通过。新指南列出的其他变更不涉及本插件使用的接口。`0.4.0-alpha.2` 与 `0.3.0-rc.5` 的真实集成、界面回归没有出现行为回归。
+- 两份 UI 报告在保存时已把本机临时路径和仓库路径替换为 `<temp>`、`<repo>` 占位符；没有保存浏览器页面 URL 的认证 token。
 
 ## 1.3.1 补丁：冷会话永久删除后同步侧栏
 

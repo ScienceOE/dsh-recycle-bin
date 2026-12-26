@@ -11,7 +11,7 @@ const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 test('package metadata is ready for a public MIT release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
-  assert.equal(manifest.version, '1.3.4');
+  assert.equal(manifest.version, '1.3.5');
   assert.equal(manifest.license, 'MIT');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');
@@ -158,7 +158,7 @@ test('README documentation contracts stay accurate, well-formed, and link only t
     for (const command of ['npm test', 'npm run check', 'npm run test:integration', 'npm pack --dry-run']) {
       assert.ok(fences[1][2].includes(command), `${repoPath}: development block must include ${command}`);
     }
-    for (const version of ['@deepseek-ai/dsh@0.3.0-rc.4', '@deepseek-ai/dsh@0.4.0-alpha.1']) {
+    for (const version of ['@deepseek-ai/dsh@0.3.0-rc.5', '@deepseek-ai/dsh@0.4.0-alpha.2']) {
       assert.ok(fences[2][2].includes(`npm install --no-save --package-lock=false ${version}`), `${repoPath}: integration setup must include ${version}`);
       assert.ok(fences[2][2].includes('npm run test:integration'), `${repoPath}: integration setup must run the suite`);
     }
@@ -169,12 +169,14 @@ test('README documentation contracts stay accurate, well-formed, and link only t
     const rows = tableLines.map(cells);
     assert.ok(rows.every(row => row.length === 3), `${repoPath}: compatibility table rows must all have three columns`);
     assert.ok(rows[1].every(cell => /^:?-{3,}:?$/.test(cell)), `${repoPath}: compatibility table needs a valid Markdown separator row`);
-    assert.deepEqual(rows.slice(2).map(row => row[0].replace(/[^0-9.x]/g, '')).slice(0, 2), ['1.3.1', '1.3.1']);
+    assert.deepEqual(rows.slice(2).map(row => row[0].replace(/[^0-9.x]/g, '')).slice(0, 2), [manifest.version, manifest.version]);
   }
 
   const required = {
     'README.md': [
       `\`${manifest.version}\``, '^0.3.0-rc.4 || ^0.4.0-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1',
+      'Compatible DSH releases:', '0.3.0-rc.5', '0.4.0-alpha.2', '36 real-DSH service assertions and 34 stock-Web UI assertions on each version',
+      '34 stock-Web UI assertions passed',
       'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
       '43 tests', 'deterministic digest', 'no time-based TTL', 'Tracked-artifact cleanup', 'recursive `fs.rm`',
       'filesystem identity fields', 'incomplete rollback', 'best-effort', 'did not observe at all', 'do not reliably produce a gap record',
@@ -183,6 +185,8 @@ test('README documentation contracts stay accurate, well-formed, and link only t
     ],
     'docs/README.zh-CN.md': [
       `\`${manifest.version}\``, '^0.3.0-rc.4 || ^0.4.0-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1',
+      '兼容的 DSH 版本：', '0.3.0-rc.5', '0.4.0-alpha.2', '两代上分别通过', '34 项 stock Web 界面断言',
+      '34 项 stock Web 界面断言通过',
       'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
       '43 项', '确定性摘要', '没有 TTL', '已追踪成果的清理', '递归 `fs.rm`', '文件系统身份字段', '回滚不完整', '尽力而为',
       '只要刷新后的计划仍包含待删文件或目录', '则不再需要生成物确认',

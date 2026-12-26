@@ -7,9 +7,11 @@
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）的左侧栏添加「回收站」入口，用来管理已经归档的项目（DSH 中归档的对象是会话）。
 
+**兼容的 DSH 版本：DSH `0.3.0-rc.5`（`latest`）与 `0.4.0-alpha.2`（`alpha`），两者均已用插件 `1.3.5` 实测。同一个包同时支持两代，详见[兼容性](#兼容性)。**
+
 从 `1.2.0` 起，永久删除会话时还会清理该会话中 **Agent 新建且未被改动的本地工作区文件**。
 
-从 `1.3.0` 起，同一版本同时支持 DSH `0.3.0-rc.4`（npm `latest` 渠道）与 `0.4.0-alpha.1`（`alpha` 渠道），并保留完整的新建文件追踪、确认令牌和安全清理。
+从 `1.3.0` 起，同一版本同时支持 DSH 0.3 与 0.4 两代，并保留完整的新建文件追踪、确认令牌和安全清理。
 
 `1.3.1` 是客户端同步补丁：永久删除成功后，插件通过 DSH 公开的会话服务刷新侧栏列表，修复已归档冷会话删除后在旧窗口「未分组」留下残影的问题。删除范围、确认流程与磁盘删除协议不变。
 
@@ -18,6 +20,8 @@
 `1.3.3` 是文档补丁：英文根 README 已重写为与本页逐节对应的完整英文指南，包含同等的操作步骤、示例、兼容性表格与验证细节，不再是摘要版；插件运行行为与 `1.3.1` 相同。
 
 `1.3.4` 是文档准确性补丁：逐项对照实现审校后，中英文页面都更正了此前对追踪缺口检测、确认令牌有效期、清单字段、回滚保证，以及哪条清理路径会递归删除目录的表述；验证记录与截图等链接改用 GitHub 绝对地址，其余相对链接只指向已纳入 npm 包的文件，文档契约测试也进一步收紧。插件运行行为与 `1.3.1` 相同。
+
+`1.3.5` 是兼容性与文档补丁：DSH 发布 `0.3.0-rc.5`（`latest`）与 `0.4.0-alpha.2`（`alpha`）后，未改动的运行代码在两代上分别通过 **36 项真实 DSH 服务断言与 34 项 stock Web 界面断言**。CI 现固定这两个版本，兼容说明也移到中英文指南的最顶部。`engines.dsh` 范围与运行文件仍与 `1.3.1` 相同。
 
 ![回收站面板：隔离 DSH 实例中的合成归档数据](screenshots/recycle-bin-panel.png)
 
@@ -35,7 +39,7 @@
 
 ## 安装
 
-**环境要求：DSH `0.3.0-rc.4` 或 `0.4.0-alpha.1`（`engines.dsh: ^0.3.0-rc.4 || ^0.4.0-alpha.1`）。** 两者均已实测。截至 `1.3.4` 发布时，上游尚未发布去掉 `alpha`/`rc` 后缀的正式稳定版：npm `latest` 渠道是 `0.3.0-rc.4`，`alpha` 渠道是 `0.4.0-alpha.1`。更早的 DSH `0.2.x` 不在支持范围。
+**环境要求：DSH `0.3.0-rc.4` 或 `0.4.0-alpha.1`（`engines.dsh: ^0.3.0-rc.4 || ^0.4.0-alpha.1`）。** 本版本已对当前 npm `latest` 渠道的 `0.3.0-rc.5` 与 `alpha` 渠道的 `0.4.0-alpha.2` 实测；更早的 `0.3.0-rc.4` 与 `0.4.0-alpha.1` 也已用相同运行代码验证。截至 `1.3.5` 发布时，上游尚未发布去掉 `alpha`/`rc` 后缀的正式稳定版。更早的 DSH `0.2.x` 不在支持范围。
 
 ### 从 npm 安装
 
@@ -109,15 +113,15 @@
 
 | 插件版本 | DSH 版本 | 状态 |
 | --- | --- | --- |
-| `1.3.1` | `0.3.0-rc.4`（`latest`） | ✅ 已验证：真实 DSH 服务 36 项集成断言通过；隔离 stock Web 界面的实际永久删除成功，界面与浏览器控制台无错误或警告，工作区与兄弟会话保留 |
-| `1.3.1` | `0.4.0-alpha.1`（`alpha`） | ✅ 已验证：真实 DSH 服务 36 项集成断言通过；隔离 stock Web 界面中，已归档冷会话永久删除后同一页面无需重载或重启，侧栏不出现「未分组」残影，磁盘仅目标会话目录被移除 |
-| `1.3.x` 声明的范围 | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | 实测 `0.3.0-rc.4` 与 `0.4.0-alpha.1`；同一范围中的其他预发布构建未逐个实测，DSH 预发布 API 仍可能变化 |
+| `1.3.5` | `0.3.0-rc.5`（`latest`） | ✅ 已验证：真实 DSH 服务 36 项集成断言与 34 项 stock Web 界面断言通过；运行代码与 `1.3.1`/`1.3.4` 相同 |
+| `1.3.5` | `0.4.0-alpha.2`（`alpha`） | ✅ 已验证：真实 DSH 服务 36 项集成断言与 34 项 stock Web 界面断言通过；运行代码与 `1.3.1`/`1.3.4` 相同 |
+| `1.3.x` 声明的范围 | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | 已实测当前的 `0.3.0-rc.5` 与 `0.4.0-alpha.2`；`0.3.0-rc.4` 与 `0.4.0-alpha.1` 已在运行代码相同的 `1.3.1` 上实测。同一范围中的其他预发布构建与未来稳定版未逐个实测，DSH 预发布 API 仍可能变化 |
 | `1.2.x` | `0.4.0-alpha.1` | ✅ 已验证：真实桌面端 Host 激活、追踪单元测试、隔离实例的真实 DSH 服务集成测试 |
 | `1.2.x` 声明的范围 | `^0.4.0-alpha.1` | 仅 `0.4.0-alpha.1` 经过实测；DSH 预发布 API 可能继续变化 |
 | `1.1.x` | `0.4.0-alpha.1` | 旧版本，只删除会话记录，不清理生成物 |
 | `1.0.x` | `0.3.0-rc.4` | 旧版本，不支持当前 DSH 0.4 |
 
-**关于“正式版”：** 截至 `1.3.4` 发布时，上游 npm 注册表中没有任何不带预发布后缀的 `@deepseek-ai/dsh` 版本；`latest` 标签本身指向 `0.3.0-rc.4`。因此这里验证的是官方当前默认发布渠道的版本和当前 alpha 版本，不能声称已对尚不存在的稳定版做过实测。声明的 SemVer 范围覆盖同版本线的后续稳定版，但真正发布后仍应重跑兼容测试。
+**关于“正式版”：** 截至 `1.3.5` 发布时，上游 npm 注册表中没有任何不带预发布后缀的 `@deepseek-ai/dsh` 版本；`latest` 标签指向 `0.3.0-rc.5`，`alpha` 指向 `0.4.0-alpha.2`。因此这里验证的是官方当前默认发布渠道的版本和当前 alpha 版本，不能声称已对尚不存在的稳定版做过实测。声明的 SemVer 范围覆盖同版本线的后续稳定版，但真正发布后仍应重跑兼容测试。
 
 `1.3.x` 在 DSH 0.3 用 `workspace.path` 解析工作区目录，在 DSH 0.4 用 `workspaceRegistry.environments.mainDirectory()`；存储删除分别使用受校验暂存回退或 `sessionPersistence.reserveDeletion()`。`1.3.1` 的侧栏同步只使用 DSH 0.4 的公开客户端服务 `sessions.refresh()`，并把该服务当作可选能力。插件仍有两处依赖 DSH 内部结构以完成 DSH 尚未公开提供的操作：工作区注册表的操作链/状态写入，以及 AgentLoop 的按会话生命周期 effect；它们都有运行时能力检查并保守失败。文件追踪使用两代 DSH 都提供的 `tools/pre-execute`、`agent/turn-stopping`、`agent/disposed` 与工作目录查询。升级后若追踪不可用会留下缺口或没有记录，应先在隔离工作区验证；若升级后删除不可用，请先使用「还原」，不要手工删除 DSH 存储文件。
 
@@ -125,9 +129,9 @@
 
 运行行为的验证记录位于 [`docs/verification.md`](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/verification.md)，合成界面截图位于 [`docs/screenshots/`](https://github.com/ScienceOE/dsh-recycle-bin/tree/main/docs/screenshots)。验证覆盖：
 
-- 单元测试、客户端行为测试与故障注入（`1.3.4` 共 **43 项**）：原有 36 项覆盖会话隔离、权限/能力检查、回滚、新建文件与空目录归属、同一 Agent 跨轮更新、用户事后修改保留、跨实例重启清单、预览变化后失效的确认令牌、删除失败重试、扫描上限缺口、Host 监听器归属，以及 DSH 0.3 暂存回退的令牌确认、写所有权占用拒绝、注册表失败恢复和路径归属拒绝等；6 项客户端测试覆盖删除 RPC 提交后才刷新、刷新拒绝或同步抛错仍保留删除成功、0.3 无服务/无 `refresh` 时安全跳过、删除失败不刷新，以及等待删除期间面板卸载仍刷新侧栏；新增 1 项文档契约测试作为第 43 项，检查双语完整性与结构、代码围栏与 JSON、表格形状、本地与入包链接目标及标题锚点。
-- 真实服务集成测试：在临时 `DSH_HOME` 分别用真实 DSH `0.3.0-rc.4` 与 `0.4.0-alpha.1` 启动隔离 Web 主机，挂载真实的 `workspaceRegistry` 与 JSONL `sessionPersistence`，通过本插件实际 `createRecycleBinService()` 与持久追踪器创建合成 HTML/CSS、归档、预览、验证错误令牌、确认删除；**两个版本各 36 项断言全部通过**，均断言仅目标会话存储及追踪的新建成果消失，原有源文件与兄弟会话保留。**不会读取或写入真实 `~/.dsh`。**
-- 真实界面与 Host（`1.3.1`）：把 npm 打包产物分别安装到全新的临时 DSH `0.4.0-alpha.1` 与 `0.3.0-rc.4` profile，用真实 stock Web 界面永久删除通过真实 `workspaceRegistry` 与 `sessionPersistence` 创建的合成冷会话。0.4 中，基线 `1.3.0` 在删除成功、回收站清空后出现「未分组」旧行；修复后同一页面仅加载 1 次、原 Host 持续运行，侧栏无「未分组」，工作区与兄弟会话保留，磁盘只移除目标会话目录。0.3 下同样删除成功，无浏览器错误或警告，目标存储移除、兄弟会话保留。`1.3.0` 还在隔离的 DSH 0.3.0-rc.4 中验证过新建文件联动清理：取消后 4 个待删新建文件仍保留，2 个已追踪的新建目录也仍在（这些目录只在清空后才移除）；确认后实际清理 4 个新建文件，并在目录清空后移除这 2 个目录，同时保留被修改的生成物与原有页面。合成数据与记录见 [`docs/verification.md`](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/verification.md) 与 [`verification/cold-delete-refresh-report.json`](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/verification/cold-delete-refresh-report.json)；CI 在 Ubuntu 与 Windows 上分别测两代 DSH。
+- 单元测试、客户端行为测试与故障注入（`1.3.5` 共 **43 项**）：原有 36 项覆盖会话隔离、权限/能力检查、回滚、新建文件与空目录归属、同一 Agent 跨轮更新、用户事后修改保留、跨实例重启清单、预览变化后失效的确认令牌、删除失败重试、扫描上限缺口、Host 监听器归属，以及 DSH 0.3 暂存回退的令牌确认、写所有权占用拒绝、注册表失败恢复和路径归属拒绝等；6 项客户端测试覆盖删除 RPC 提交后才刷新、刷新拒绝或同步抛错仍保留删除成功、0.3 无服务/无 `refresh` 时安全跳过、删除失败不刷新，以及等待删除期间面板卸载仍刷新侧栏；新增 1 项文档契约测试作为第 43 项，检查双语完整性与结构、代码围栏与 JSON、表格形状、本地与入包链接目标及标题锚点。
+- 真实服务集成测试：在临时 `DSH_HOME` 分别用真实 DSH `0.3.0-rc.5` 与 `0.4.0-alpha.2` 启动隔离 Web 主机，挂载真实的 `workspaceRegistry` 与 JSONL `sessionPersistence`，通过本插件实际 `createRecycleBinService()` 与持久追踪器创建合成 HTML/CSS、归档、预览、验证错误令牌、确认删除；**两个版本各 36 项断言全部通过**，均断言仅目标会话存储及追踪的新建成果消失，原有源文件与兄弟会话保留。相同矩阵此前也已在 `0.3.0-rc.4` 与 `0.4.0-alpha.1` 通过。**不会读取或写入真实 `~/.dsh`。**
+- 真实界面与 Host：把 npm 打包的 `1.3.1` 产物分别安装到全新的隔离 DSH `0.4.0-alpha.1` 与 `0.3.0-rc.4` profile；0.4 上基线 `1.3.0` 能复现「未分组」残影，`1.3.1` 则无需重载或重启、无残影并保留工作区与兄弟会话，0.4 通过 14 项界面断言，0.3 通过 13 项；`1.3.0` 还在 `0.3.0-rc.4` 验证过联动清理（取消保留 4 个新文件和 2 个已追踪目录；确认删除文件，再在目录清空后移除，被修改与原文件保留）。`1.3.5` 的相同运行代码又在 DSH `0.3.0-rc.5` 与 `0.4.0-alpha.2` 的 stock Web 界面各通过 **34 项断言**，覆盖已追踪 HTML/CSS/SVG 的联动清理、变空新建目录的移除、原有页面逐字节保留、无追踪记录会话只删会话、无「未分组」残影、无页面重载或导航、Host 全程存活，以及无页面错误或控制台错误和警告。报告：[冷删除基线](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/verification/cold-delete-refresh-report.json)、[DSH 0.3.0-rc.5 界面](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/verification/dsh-0.3.0-rc.5-ui-report.json)与[DSH 0.4.0-alpha.2 界面](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/verification/dsh-0.4.0-alpha.2-ui-report.json)；合成 fixture 细节见 [`docs/verification.md`](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/verification.md)，CI 在 Ubuntu 与 Windows 上分别测两代 DSH。
 
 ## 开发与测试
 
@@ -143,13 +147,13 @@ npm pack --dry-run               # 检查将发布的 npm 包内容（会先运�
 若本机没有安装所需 DSH CLI，可在仓库目录依次安装两个固定版本并分别运行集成测试（`--no-save --package-lock=false` 不会写入包清单或锁文件）：
 
 ```powershell
-npm install --no-save --package-lock=false @deepseek-ai/dsh@0.3.0-rc.4
+npm install --no-save --package-lock=false @deepseek-ai/dsh@0.3.0-rc.5
 npm run test:integration
-npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.1
+npm install --no-save --package-lock=false @deepseek-ai/dsh@0.4.0-alpha.2
 npm run test:integration
 ```
 
-也可以不覆盖本地安装，直接用 `DSH_BIN` 指向另一份 DSH 的 `lib/bin.js` 或可执行文件。CI 使用 `0.3.0-rc.4` 与 `0.4.0-alpha.1` 两代矩阵；声明范围中的其他版本未逐个实测。
+也可以不覆盖本地安装，直接用 `DSH_BIN` 指向另一份 DSH 的 `lib/bin.js` 或可执行文件。CI 使用 `0.3.0-rc.5` 与 `0.4.0-alpha.2` 两代矩阵；`0.3.0-rc.4` 与 `0.4.0-alpha.1` 已在相同的运行代码上通过同一套测试，声明范围中的其他版本未逐个实测。
 
 旧的纯模拟文件系统演示仍可通过 `node verification/isolation-demo.mjs run` 复现；它只在被 `.gitignore` 忽略的 `verification/demo/` 中操作合成 fixture。
 

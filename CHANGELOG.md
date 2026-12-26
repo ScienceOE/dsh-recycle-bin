@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.5] - 2026-12-26
+
+### Compatibility verification
+
+- Verified the unchanged runtime against the newly published DSH `0.3.0-rc.5` (new `latest`) and `0.4.0-alpha.2` (new `alpha`). Each passed **36 real-DSH service integration assertions** and **34 stock-Web UI assertions** in isolated profiles: tracked HTML/CSS/SVG cleanup, emptied-directory removal, byte-identical preservation of a pre-existing page, record-only deletion of an untracked session, no stale “Ungrouped” row, no reload or navigation, a live Host, and no browser errors or warnings.
+- Updated the CI matrix to pin `0.3.0-rc.5` and `0.4.0-alpha.2`. The declared `engines.dsh` range remains `^0.3.0-rc.4 || ^0.4.0-alpha.1`; runtime files and locale/bundle configuration are unchanged from `1.3.1` through `1.3.5`.
+- Moved the current tested-DSH notice to the very top of both README files, updated install, compatibility, verification, and development guidance, and saved sanitized stock-Web reports under `verification/`. Earlier `0.3.0-rc.4` and `0.4.0-alpha.1` evidence is retained as historical validation of the identical runtime.
+
 ## [1.3.4] - 2026-12-24
 
 ### Documentation accuracy

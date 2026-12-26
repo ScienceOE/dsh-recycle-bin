@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        dsh-version: [0.3.0-rc.4, 0.4.0-alpha.1]
+        dsh-version: [0.3.0-rc.5, 0.4.0-alpha.2]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
