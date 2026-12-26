@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.6] - 2026-12-27
+
+### Compatibility verification
+
+- DSH subsequently promoted `0.4.0-alpha.3` to `alpha` and published `0.4.0-rc.1` to `next`; `latest` remains `0.3.0-rc.5`. The unchanged plugin runtime was tested against both new channel releases: **36 real-DSH service integration assertions and 33 stock-Web UI assertions passed on each**, in addition to the earlier verification of `0.3.0-rc.5`, `0.4.0-alpha.2`, `0.4.0-alpha.1`, and `0.3.0-rc.4`.
+- The stock-Web regression on `0.4.0-alpha.3` and `0.4.0-rc.1` again confirmed tracked HTML/CSS/SVG cleanup and emptied-directory removal, byte-identical preservation of a pre-existing page, record-only deletion of an untracked session, no stale “Ungrouped” row, no page reload or navigation, a live Host, and no browser page errors or console errors or warnings.
+- Updated both READMEs to list all three current releases (`latest`, `alpha`, `next`) at the top and in the compatibility/installation/verification/development sections. CI now pins `0.3.0-rc.5`, `0.4.0-alpha.3`, and `0.4.0-rc.1` across Ubuntu and Windows. `engines.dsh` and runtime files remain unchanged from `1.3.1` through `1.3.6`.
+- Saved sanitized verification reports for the two new channel releases under `verification/`. This is a documentation, CI, and package-metadata patch; it contains no runtime changes. The previous `1.3.5` publication was separately verified against its npm tarball and registry README before this release.
+
 ## [1.3.5] - 2026-12-26
 
 ### Compatibility verification
