@@ -5,8 +5,10 @@
  * small authenticated RPC channel backed by the live Workspace registry and
  * Session persistence: list archived items, restore one, or permanently remove
  * one after checking that it is archived and no longer owned by a live Agent.
- * DSH 0.4+ uses the backend's own deletion reservation, so persistence keeps
- * ownership of files, write locks and cleanup. DSH 0.3 JSONL has no deletion
+ * DSH 0.4.0-rc.1+ uses `workspaceRegistry.deleteSession()` so DSH cascades
+ * subagent/side-session storage removal and announces `workspace/session-deleted`.
+ * Earlier DSH 0.4 prereleases use the backend's own deletion reservation with
+ * registry rollback, and DSH 0.3 JSONL (which has no deletion API) uses the
  * API; that backend uses the guarded staging fallback retained from 1.0.x.
  */
 import { randomUUID } from 'node:crypto';
@@ -19,6 +21,7 @@ export const inject = ['workspaceRegistry', 'sessionPersistence', 'sessionQuery'
 
 /** Logical Connection channel; physical transport and authentication belong to DSH. */
 export const CHANNEL = '/dsh-recycle-bin';
+export const DEFAULT_LIST_CONCURRENCY = 12;
 
 /** Failure with a stable code the Client can localize. */
 export class RecycleBinError extends Error {
@@ -80,6 +83,20 @@ function createSerialQueue() {
   };
 }
 
+async function mapBounded(items, concurrency, mapper) {
+  const limit = Math.max(1, Math.trunc(concurrency) || DEFAULT_LIST_CONCURRENCY);
+  const results = new Array(items.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await mapper(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return results;
+}
+
 /** Guarded staging location for DSH 0.3 JSONL deletion and pre-1.1.0 leftovers. */
 export function stagingRootFor(root) {
   return path.join(path.dirname(root), `.${path.basename(root)}-dsh-recycle-bin-staging`);
@@ -87,20 +104,35 @@ export function stagingRootFor(root) {
 
 /**
  * Select the storage deletion protocol from runtime capabilities, not from a
- * version string. DSH 0.3.0-rc.4's JSONL backend has neither `capabilities`
- * nor `reserveDeletion`; DSH 0.4's backends declare deletion explicitly.
+ * version string. DSH 0.4.0-rc.1+ exposes `workspaceRegistry.deleteSession()`,
+ * earlier DSH 0.4 prereleases expose `sessionPersistence.reserveDeletion()`,
+ * and DSH 0.3's JSONL backend uses guarded staged deletion.
  */
-function deletionMode(persistence) {
+function deletionMode(registry, persistence) {
+  if (typeof registry?.deleteSession === 'function') {
+    if (typeof persistence?.capabilities === 'function') {
+      try {
+        return persistence.capabilities()?.delete === true ? 'registry' : null;
+      } catch {
+        return null;
+      }
+    }
+    return 'registry';
+  }
   if (typeof persistence?.reserveDeletion === 'function') {
     try {
-      return persistence.capabilities?.()?.delete === true ? 'reservation' : null;
+      return persistence.capabilities?.()?.delete === true && registryInternalsAvailable(registry)
+        ? 'reservation'
+        : null;
     } catch {
       return null;
     }
   }
   // A backend that declares capabilities but has no deletion API is unsupported.
   if (typeof persistence?.capabilities === 'function') return null;
-  return typeof persistence?.open === 'function' ? 'staged-jsonl' : null;
+  return typeof persistence?.open === 'function' && registryInternalsAvailable(registry)
+    ? 'staged-jsonl'
+    : null;
 }
 
 function isJsonlSnapshot(snapshot) {
@@ -149,6 +181,43 @@ function workspaceDirectory(registry, workspace, logger) {
 
 function sameIds(left, right) {
   return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+function mapRegistryDeleteError(error) {
+  if (error instanceof RecycleBinError) return error;
+  const name = error?.name;
+  const code = error?.code;
+  if (name === 'WorkspaceUnknownSessionError') {
+    return new RecycleBinError('not-found', 'The archived session log no longer exists.');
+  }
+  if (name === 'WorkspaceSessionDeleteUnsupportedError' || code === 'SESSION_DELETE_UNSUPPORTED') {
+    return new RecycleBinError('unsupported-storage', 'This session storage backend does not support permanent deletion.');
+  }
+  if (
+    name === 'SessionAlreadyOwnedError'
+    || code === 'SESSION_ALREADY_OWNED'
+    || name === 'WorkspaceSessionReleaseTimeoutError'
+  ) {
+    return new RecycleBinError(
+      'session-live',
+      'The archived session is still in use by DSH; close it or restart DSH before deleting it.',
+    );
+  }
+  if (name === 'WorkspaceSessionDeleteOriginError') {
+    return new RecycleBinError(
+      'delete-failed',
+      'Subagent sessions with an existing parent session are deleted together with their parent session.',
+    );
+  }
+  if (name === 'WorkspaceSessionDeleteFailedError') {
+    const remainingSessionIds = Array.isArray(error.remainingSessionIds) ? [...error.remainingSessionIds] : undefined;
+    return new RecycleBinError(
+      'delete-failed',
+      `Could not delete the archived session: ${String(error)}`,
+      remainingSessionIds ? { remainingSessionIds } : {},
+    );
+  }
+  return new RecycleBinError('delete-failed', `Could not delete the archived session: ${String(error)}`);
 }
 
 async function acquireDeletionReservation(persistence, sessionId) {
@@ -350,6 +419,7 @@ export function createRecycleBinService(ctx, options = {}) {
   const persistence = ctx.sessionPersistence;
   const logger = ctx.logger;
   const tracker = options.tracker ?? null;
+  const listConcurrency = options.listConcurrency ?? DEFAULT_LIST_CONCURRENCY;
   const serialize = createSerialQueue();
 
   async function listArchived(signal) {
@@ -385,9 +455,10 @@ export function createRecycleBinService(ctx, options = {}) {
     }
 
     const agents = ctx.get?.('agents');
-    const mode = deletionMode(persistence);
-    const deletionSupported = mode !== null && registryInternalsAvailable(registry);
-    const items = await Promise.all(existingIds.map(async (sessionId) => {
+    const mode = deletionMode(registry, persistence);
+    const deletionSupported = mode !== null;
+    const items = await mapBounded(existingIds, listConcurrency, async (sessionId) => {
+      abortSignal.throwIfAborted();
       const snapshot = persisted.get(sessionId);
       const workspace = workspaceBySession.get(sessionId);
       const agent = agents?.get?.(sessionId);
@@ -427,7 +498,7 @@ export function createRecycleBinService(ctx, options = {}) {
       };
       if (tracker) item.artifactTracking = await tracker.summary(sessionId);
       return item;
-    }));
+    });
 
     return { items, total: items.length, refreshedAt: Date.now() };
   }
@@ -495,14 +566,14 @@ export function createRecycleBinService(ctx, options = {}) {
       if (Array.isArray(activity) && activity.length > 0) {
         throw new RecycleBinError('session-running', 'The archived session still has active work.');
       }
-      const mode = deletionMode(persistence);
+      const mode = deletionMode(registry, persistence);
       if (!mode) {
         throw new RecycleBinError(
           'unsupported-storage',
           'This session storage backend does not support permanent deletion.',
         );
       }
-      if (!registryInternalsAvailable(registry)) {
+      if (mode !== 'registry' && !registryInternalsAvailable(registry)) {
         throw new RecycleBinError(
           'unsupported-storage',
           'This DSH version does not expose the Workspace registry internals required for safe permanent deletion.',
@@ -553,8 +624,19 @@ export function createRecycleBinService(ctx, options = {}) {
       }
 
       let storageCleanupPending = false;
+      let deletedSessionIds = [sessionId];
+      const releaseCleaningMark = tracker && typeof tracker.markCleaning === 'function'
+        ? tracker.markCleaning(sessionId)
+        : null;
       try {
-        if (mode === 'reservation') {
+        if (mode === 'registry') {
+          try {
+            const removedIds = await registry.deleteSession(sessionId);
+            if (Array.isArray(removedIds) && removedIds.length > 0) deletedSessionIds = [...removedIds];
+          } catch (error) {
+            throw mapRegistryDeleteError(error);
+          }
+        } else if (mode === 'reservation') {
           // Reserve first: this takes DSH's write claim and, for a stored log,
           // its cross-process write lock. Nothing changes if another writer owns it.
           const reservation = await acquireDeletionReservation(persistence, sessionId);
@@ -692,10 +774,12 @@ export function createRecycleBinService(ctx, options = {}) {
           }
         }
       } catch (error) {
+        releaseCleaningMark?.();
         if (error instanceof RecycleBinError) throw error;
         throw new RecycleBinError('delete-failed', `Could not delete the archived session: ${String(error)}`);
       }
       if (!tracker) {
+        releaseCleaningMark?.();
         return {
           deleted: true,
           sessionId,
@@ -718,6 +802,14 @@ export function createRecycleBinService(ctx, options = {}) {
           cleanupPending: true,
           error: error instanceof Error ? error.message : String(error),
         };
+      } finally {
+        releaseCleaningMark?.();
+      }
+      if (typeof tracker.forgetExternalDeletions === 'function') {
+        const descendantIds = deletedSessionIds.filter(id => id !== sessionId);
+        if (descendantIds.length > 0) {
+          await tracker.forgetExternalDeletions(descendantIds).catch(() => {});
+        }
       }
       return {
         deleted: true,

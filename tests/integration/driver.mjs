@@ -40,9 +40,10 @@ export async function apply(ctx) {
 
     const registry = ctx.workspaceRegistry;
     const persistence = ctx.sessionPersistence;
+    const registryDeletion = typeof registry.deleteSession === 'function';
     const nativeDeletion = typeof persistence.capabilities === 'function'
       && typeof persistence.reserveDeletion === 'function';
-    report.deletionProtocol = nativeDeletion ? 'reservation' : 'staged-jsonl';
+    report.deletionProtocol = registryDeletion ? 'registry' : (nativeDeletion ? 'reservation' : 'staged-jsonl');
     if (nativeDeletion) {
       report.capabilities = persistence.capabilities();
       check(report.capabilities.delete === true, 'real JSONL backend advertises delete capability', report.capabilities);
@@ -136,9 +137,11 @@ export async function apply(ctx) {
     const removed = await service.remove(ids.target, { confirmationToken: artifactPreview.token });
     check(
       removed.deleted === true && removed.cleanupPending === false,
-      nativeDeletion
-        ? 'remove completes through the real deletion reservation'
-        : 'remove completes through verified JSONL staging on DSH 0.3',
+      registryDeletion
+        ? 'remove completes through public workspaceRegistry.deleteSession'
+        : (nativeDeletion
+          ? 'remove completes through the real deletion reservation'
+          : 'remove completes through verified JSONL staging on DSH 0.3'),
       removed,
     );
     check(removed.cleanup?.tracked === true && removed.cleanup.deletedFiles.length === 2 && removed.cleanup.deletedDirectories.length === 1, 'linked cleanup removes only the confirmed generated artifacts', removed.cleanup);

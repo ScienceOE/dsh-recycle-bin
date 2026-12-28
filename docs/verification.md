@@ -4,6 +4,13 @@
 
 > `1.3.2`、`1.3.3` 与 `1.3.4` 仅调整文档、文档契约测试、语言版本和 npm 打包清单。`1.3.3` 将英文根 README 补全为与中文页逐节对等的完整指南；`1.3.4` 在逐项对照源码审校后更正了追踪缺口条件、确认令牌有效期、清单字段、回滚失败报告、暂存递归删除范围及验证链接等表述，并把文档契约测试加入 `npm run check`（共 **43 项**）。`1.3.5` 与 `1.3.6` 在 DSH 连续发布新版本后更新了实测兼容性、CI 矩阵和文档，插件运行与客户端代码仍与已验证的 `1.3.1` 相同；下面保留各次实际验证证据。
 
+## 1.4.0 接入公开 `workspaceRegistry.deleteSession`、孤立清单清理与确认框文案修复
+
+- **宿主公开删除协议**：在提供 `workspaceRegistry.deleteSession(sessionId)` 的 DSH `0.4.0-rc.1+` 上优先走该公开 API（自动级联清理 `subagent` / `side` 会话存储并广播 `workspace/session-deleted`，不再耦合工作区注册表私有字段）；旧版 `0.4-alpha` 的 `reserveDeletion()` 与 `0.3.x` 的 JSONL 受校验暂存回退完整保留。`listArchived` 补充并发上限（默认 12）。
+- **外部删除清单回收**：`GeneratedArtifactTracker` 监听 `workspace/session-deleted`，在回收站外部删除会话或级联删除子代理会话时自动移除孤立 JSON 追踪清单（不触碰工作区文件），并通过 `markCleaning` 保护正在进行的回收站确认清理与 `pending` 待重试清单。
+- **客户端确认框文案修复**：新增中英文 `confirmRecordsOnly`，修复未追踪会话（`tracked === false`）误落入 `confirmBody`（「下列由 Agent 新建的本地文件也会被永久删除：」）导致的文案矛盾。
+- **清单对齐与实测**：`package.json` 补齐 `./package.json` 导出与对齐后的 `dsh.client.inject`；`npm run check` 扩展至 **46/46 项通过**；隔离临时 `DSH_HOME` 下针对本机 DSH `0.4.0-rc.1` 运行 `tests/integration/run.mjs`，**36/36 项真实服务断言通过**（确认走通 `remove completes through public workspaceRegistry.deleteSession`）。
+
 ## 1.3.6 对 DSH 0.4.0-alpha.3 与 0.4.0-rc.1 的兼容性回归
 
 **结论：插件 `1.3.5` 的未改动运行代码在两个新渠道版本上均通过真实服务和 stock Web 界面验证，无需修改代码；`1.3.6` 只更新兼容性文档、文档测试期望和版本/CI 元数据。**

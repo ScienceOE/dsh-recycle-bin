@@ -112,6 +112,7 @@ export class GeneratedArtifactTracker {
     this.rmdirImpl = rmdirImpl;
     this.manifests = new Map();
     this.turns = new Map();
+    this.cleaningOwners = new Set();
     this.tail = Promise.resolve();
   }
 
@@ -128,6 +129,33 @@ export class GeneratedArtifactTracker {
   async dispose() {
     await this.settle();
     this.turns.clear();
+    this.cleaningOwners.clear();
+  }
+
+  markCleaning(ownerId) {
+    this.cleaningOwners.add(ownerId);
+    return () => {
+      this.cleaningOwners.delete(ownerId);
+    };
+  }
+
+  /**
+   * Drop tracking manifests for sessions deleted outside the recycle bin so
+   * state files do not accumulate forever. Sessions currently undergoing a
+   * confirmed recycle-bin deletion or retaining a pending-retry manifest are
+   * untouched so confirmed artifact cleanup and startup retries still run.
+   */
+  forgetExternalDeletions(sessionIds) {
+    return this.enqueue(async () => {
+      if (!Array.isArray(sessionIds) || sessionIds.length === 0) return;
+      for (const sessionId of sessionIds) {
+        if (typeof sessionId !== 'string' || sessionId.length === 0) continue;
+        if (this.cleaningOwners.has(sessionId) || this.turns.has(sessionId)) continue;
+        const manifest = await this.loadManifest(sessionId);
+        if (!manifest || manifest.pending === true) continue;
+        await this.removeManifest(sessionId);
+      }
+    });
   }
 
   manifestPath(ownerId) {
@@ -674,6 +702,11 @@ export function installArtifactTracking(ctx, options = {}) {
   ctx.on('agent/disposed', ({ agent }) => {
     void tracker.finishTurn({ agentId: agent.id, turn: null }).catch(error => {
       ctx.logger?.warn?.(`[dsh-recycle-bin] generated-file tracking could not flush a disposed agent: ${String(error)}`);
+    });
+  });
+  ctx.on('workspace/session-deleted', ({ sessionIds } = {}) => {
+    void tracker.forgetExternalDeletions(sessionIds).catch(error => {
+      ctx.logger?.warn?.(`[dsh-recycle-bin] could not prune external session manifest: ${String(error)}`);
     });
   });
   ctx.effect?.(() => () => tracker.dispose(), 'dsh-recycle-bin: generated artifact tracker');

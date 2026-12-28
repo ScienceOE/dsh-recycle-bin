@@ -11,12 +11,20 @@ const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 test('package metadata is ready for a public MIT release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
-  assert.equal(manifest.version, '1.3.6');
+  assert.equal(manifest.version, '1.4.0');
   assert.equal(manifest.license, 'MIT');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');
   assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1');
   assert.equal(manifest.repository?.url, 'git+https://github.com/ScienceOE/dsh-recycle-bin.git');
+  assert.equal(manifest.exports?.['./package.json'], './package.json');
+  assert.deepEqual(manifest.dsh?.client?.inject, [
+    '@deepseek-ai/dsh-client-connection',
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-layout',
+    '@deepseek-ai/dsh-client-ui-renderer',
+    '@deepseek-ai/dsh-client-ui-sidebar',
+  ]);
   assert.ok(manifest.files.includes('tracking.js'));
   assert.ok(manifest.files.includes('docs/README.zh-CN.md'));
 
@@ -180,8 +188,9 @@ test('README documentation contracts stay accurate, well-formed, and link only t
       '36 real-DSH service assertions and 33 stock-Web UI assertions on each',
       '34 stock-Web UI assertions passed',
       '33 stock-Web UI assertions passed on each',
+      'workspaceRegistry.deleteSession', 'workspace/session-deleted',
       'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
-      '43 tests', 'deterministic digest', 'no time-based TTL', 'Tracked-artifact cleanup', 'recursive `fs.rm`',
+      '46 tests', 'deterministic digest', 'no time-based TTL', 'Tracked-artifact cleanup', 'recursive `fs.rm`',
       'filesystem identity fields', 'incomplete rollback', 'best-effort', 'did not observe at all', 'do not reliably produce a gap record',
       'Whenever the freshly computed plan still contains files or directories to remove', 'no artifact confirmation is required',
       'are trademarks of their respective owners',
@@ -191,8 +200,9 @@ test('README documentation contracts stay accurate, well-formed, and link only t
       '兼容的 DSH 版本：', '0.3.0-rc.5', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '两代上分别通过', '34 项 stock Web 界面断言',
       '36 项真实 DSH 服务断言与 33 项 stock Web 界面断言', '33 项断言',
       '34 项 stock Web 界面断言通过',
+      'workspaceRegistry.deleteSession', 'workspace/session-deleted',
       'reserveDeletion()', "persistence.open(sessionId, 'write')", "ctx.get('sessions').refresh()", '50,000',
-      '43 项', '确定性摘要', '没有 TTL', '已追踪成果的清理', '递归 `fs.rm`', '文件系统身份字段', '回滚不完整', '尽力而为',
+      '46 项', '确定性摘要', '没有 TTL', '已追踪成果的清理', '递归 `fs.rm`', '文件系统身份字段', '回滚不完整', '尽力而为',
       '只要刷新后的计划仍包含待删文件或目录', '则不再需要生成物确认',
       '完全未观察到的时段', '不能可靠地产生缺口记录',
     ],

@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
       confirmBody: '会话记录将从 DeepSeek Harness 中移除，且无法恢复。下列由 Agent 新建的本地文件也会被永久删除：',
       confirmDirsOnly: '会话记录将从 DeepSeek Harness 中移除，且无法恢复。已没有需要删除的新建文件；由 Agent 新建且已清空的目录会被移除。',
       confirmNoArtifacts: '该会话受新建文件追踪，目前没有需要清理的新建文件；本次只删除会话记录。',
+      confirmRecordsOnly: '会话记录将从 DeepSeek Harness 中移除，且无法恢复。本次只删除会话记录。',
       confirmUntracked: '此会话没有新建文件追踪记录，可能创建于本功能启用前。本次只删除会话记录，无法确认或清理它此前新建的文件。',
       confirmKept: '{count} 个曾由 Agent 新建的文件后来被修改，将保留。',
       confirmGaps: '追踪期间有扫描未完成，可能存在未被记录的新建文件。',
@@ -127,6 +128,7 @@ window.__ModuleLoader__.load({
       confirmBody: 'The conversation records will be removed from DeepSeek Harness. This cannot be undone. The local files the Agent newly created and listed below will also be permanently deleted:',
       confirmDirsOnly: 'The conversation records will be removed from DeepSeek Harness. This cannot be undone. There are no new files left to delete; the Agent-created directories that are now empty will also be removed.',
       confirmNoArtifacts: 'New-file tracking observed this conversation, and it currently has no recorded new files to clean. Only its conversation records will be deleted.',
+      confirmRecordsOnly: 'The conversation records will be removed from DeepSeek Harness. This cannot be undone. Only its conversation records will be deleted.',
       confirmUntracked: 'This conversation has no new-file tracking record and may predate this feature. Only its records will be deleted; files it created earlier cannot be verified or cleaned automatically.',
       confirmKept: '{count} file(s) the Agent created were changed later and will be preserved.',
       confirmGaps: 'Some tracking scans did not complete, so newly created files may be missing from this list.',
@@ -806,9 +808,11 @@ window.__ModuleLoader__.load({
             ),
           ),
           h('p', { id: 'dsh-rb-dialog-body', className: 'dsh-rb-warning' },
-            tracked && files.length === 0 && directories.length === 0
-              ? t('confirmNoArtifacts')
-              : (tracked && files.length === 0 ? t('confirmDirsOnly') : t('confirmBody'))),
+            !tracked
+              ? t('confirmRecordsOnly')
+              : (files.length === 0 && directories.length === 0
+                ? t('confirmNoArtifacts')
+                : (files.length === 0 ? t('confirmDirsOnly') : t('confirmBody')))),
           preview && !tracked ? h('p', { className: 'dsh-rb-confirmNote' }, t('confirmUntracked')) : null,
           tracked && files.length > 0 ? h('div', { className: 'dsh-rb-artifactBox' },
             h('div', { className: 'dsh-rb-artifactHead' },

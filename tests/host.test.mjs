@@ -1001,3 +1001,110 @@ test('sweepStaging finds DSH 0.3 leftovers under DSH_HOME even after the last se
     await fs.rm(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('DSH 0.4.0-rc.1+ public workspaceRegistry.deleteSession succeeds without private registry internals, cascades child sessions, and protects in-flight tracker cleanup', async () => {
+  const fixture = makeFixture({ archived: ['session-root'] });
+  try {
+    await fs.mkdir(fixture.workspaceRoot, { recursive: true });
+    const rootSession = await seedSession(fixture, 'session-root');
+    const childSession = await seedSession(fixture, 'session-child');
+    const deleteCalls = [];
+    let emittedDeleted = null;
+    const tracker = new GeneratedArtifactTracker({ stateDir: path.join(fixture.root, 'state') });
+    await tracker.observeBeforeTool({ agentId: 'session-root', ownerId: 'session-root', cwd: fixture.workspaceRoot });
+    const generated = path.join(fixture.workspaceRoot, 'cascade-report.html');
+    await fs.writeFile(generated, '<h1>generated before cascade delete</h1>');
+    await tracker.finishTurn({ agentId: 'session-root', turn: 1 });
+    // Seed a stale orphan manifest for the child session to ensure cascade cleanup drops it too.
+    await tracker.observeBeforeTool({ agentId: 'session-child', ownerId: 'session-child', cwd: fixture.workspaceRoot });
+    await tracker.finishTurn({ agentId: 'session-child', turn: 1 });
+
+    // Remove private internals completely to prove public deleteSession needs none of them.
+    delete fixture.registry.enqueueOperation;
+    delete fixture.registry.setState;
+    delete fixture.registry.requireState;
+    fixture.registry.deleteSession = async (id) => {
+      deleteCalls.push(id);
+      await fs.rm(childSession.sessionDir, { recursive: true, force: true });
+      await fs.rm(rootSession.sessionDir, { recursive: true, force: true });
+      fixture.snapshots.splice(0, fixture.snapshots.length);
+      fixture.workspace.record.sessionIds = [];
+      fixture.registry.state.archivedSessionIds = [];
+      emittedDeleted = ['session-root', 'session-child'];
+      // Simulate DSH broadcasting workspace/session-deleted while remove() is still mid-flight!
+      await tracker.forgetExternalDeletions(emittedDeleted);
+      return emittedDeleted;
+    };
+
+    const service = createRecycleBinService(fixture.ctx, { tracker });
+    const listed = await service.listArchived();
+    assert.equal(listed.items[0].canDelete, true, 'public deleteSession makes deletion supported without private internals');
+    const preview = await service.inspect('session-root');
+    await assert.rejects(
+      service.remove('session-root'),
+      error => error instanceof RecycleBinError && error.code === 'confirmation-required',
+    );
+    assert.deepEqual(deleteCalls, [], 'unconfirmed deletion never calls workspaceRegistry.deleteSession');
+
+    const removed = await service.remove('session-root', { confirmationToken: preview.token });
+    assert.equal(removed.deleted, true);
+    assert.equal(removed.cleanupPending, false);
+    assert.deepEqual(deleteCalls, ['session-root']);
+    assert.deepEqual(emittedDeleted, ['session-root', 'session-child']);
+    assert.deepEqual(removed.cleanup.deletedFiles, [generated], 'in-flight cleaning mark preserved manifest until artifact unlink completed');
+    await assert.rejects(fs.stat(generated), { code: 'ENOENT' });
+    await assert.rejects(fs.stat(rootSession.sessionDir), { code: 'ENOENT' });
+    await assert.rejects(fs.stat(childSession.sessionDir), { code: 'ENOENT' });
+    assert.equal((await tracker.summary('session-root')).tracked, false);
+    assert.equal((await tracker.summary('session-child')).tracked, false);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.4.0-rc.1+ public workspaceRegistry.deleteSession errors map to stable RecycleBinError codes and bound listArchived concurrency', async () => {
+  const ids = Array.from({ length: 7 }, (_, index) => `session-${index}`);
+  const fixture = makeFixture({ archived: ids });
+  try {
+    for (const id of ids) await seedSession(fixture, id);
+    delete fixture.registry.enqueueOperation;
+    delete fixture.registry.setState;
+    delete fixture.registry.requireState;
+
+    let activeWaterfall = 0;
+    let peakWaterfall = 0;
+    fixture.ctx.waterfall = async () => {
+      activeWaterfall += 1;
+      peakWaterfall = Math.max(peakWaterfall, activeWaterfall);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      activeWaterfall -= 1;
+      return [];
+    };
+
+    const cases = [
+      ['WorkspaceUnknownSessionError', 'not-found'],
+      ['WorkspaceSessionDeleteUnsupportedError', 'unsupported-storage'],
+      ['WorkspaceSessionReleaseTimeoutError', 'session-live'],
+      ['SessionAlreadyOwnedError', 'session-live'],
+      ['WorkspaceSessionDeleteFailedError', 'delete-failed'],
+    ];
+    for (const [errorName, expectedCode] of cases) {
+      fixture.registry.deleteSession = async () => {
+        const err = new Error(`simulated ${errorName}`);
+        err.name = errorName;
+        if (errorName === 'WorkspaceSessionDeleteFailedError') err.remainingSessionIds = ['session-0'];
+        throw err;
+      };
+      const service = createRecycleBinService(fixture.ctx, { listConcurrency: 2 });
+      const listed = await service.listArchived();
+      assert.equal(listed.total, ids.length);
+      assert.ok(peakWaterfall <= 2, `listConcurrency=2 must bound concurrent activity checks (saw ${peakWaterfall})`);
+      await assert.rejects(
+        service.remove('session-0'),
+        error => error instanceof RecycleBinError && error.code === expectedCode,
+      );
+    }
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});

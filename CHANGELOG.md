@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] - 2026-12-28
+
+### Added
+
+- Adopted DSH `0.4.0-rc.1+`'s public `workspaceRegistry.deleteSession(sessionId)` API when present (`deletionMode === 'registry'`). Permanent deletion on DSH `0.4.0-rc.1+` no longer requires private workspace-registry internals (`enqueueOperation`, `requireState`, `setState`), automatically cascade-deletes subagent and side-conversation storage while preserving ordinary forks and rewinds, and announces `workspace/session-deleted`. Earlier DSH `0.4-alpha` builds continue to use `sessionPersistence.reserveDeletion()`, and DSH `0.3.x` continues to use the guarded JSONL staging fallback.
+- Subscribed `GeneratedArtifactTracker` to `workspace/session-deleted` so tracking manifests for conversations deleted outside the recycle bin (and cascaded child sessions) are pruned automatically without touching workspace files, while an in-flight recycle-bin cleanup mark (`markCleaning`) and pending-retry manifests stay protected.
+- Bounded concurrent `workspace/session-activity` waterfall checks in `listArchived` (`DEFAULT_LIST_CONCURRENCY = 12`) to prevent burst I/O on large archive sets.
+
+### Fixed
+
+- Fixed contradictory confirmation-dialog copy when permanently deleting an untracked conversation (`tracked === false`): the warning box now renders `confirmRecordsOnly` instead of falling through to `confirmBody` (“The local files the Agent newly created and listed below will also be permanently deleted:”) above `confirmUntracked`.
+- Added `./package.json` to `package.json#exports` for manifest fallback compatibility and aligned `dsh.client.inject` with all runtime Client services (`@deepseek-ai/dsh-client-locale` and `@deepseek-ai/dsh-client-ui-renderer` alongside connection, layout, and sidebar).
+
+### Tests
+
+- Expanded `npm run check` from 43 to **46** tests: added a Client test covering all four confirmation-dialog preview states (`untracked`, `tracked-empty`, `directory-only`, `file-bearing`), two Host tests for public `workspaceRegistry.deleteSession` cascade deletion, mid-flight event safety, error mapping, and bounded listing concurrency, plus `workspace/session-deleted` listener assertions in `tests/tracking.test.mjs` and manifest export/client-inject assertions in `tests/manifest.test.mjs`.
+
 ## [1.3.6] - 2026-12-27
 
 ### Compatibility verification

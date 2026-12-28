@@ -286,6 +286,7 @@ async function mountRecycleBin({ rpc = defaultRpc(), sessions, contextGet } = {}
   const registrations = {};
   const calls = [];
   let getCalls = 0;
+  const registeredDicts = {};
   const ctx = {
     connection: {
       rpc: {
@@ -297,7 +298,10 @@ async function mountRecycleBin({ rpc = defaultRpc(), sessions, contextGet } = {}
     },
     layout: { selectPanel() {} },
     locale: {
-      register() { return () => {}; },
+      register(_ns, dicts) {
+        if (dicts && typeof dicts === 'object') Object.assign(registeredDicts, dicts);
+        return () => {};
+      },
       bind() { return key => key; },
     },
     slots: {
@@ -320,6 +324,7 @@ async function mountRecycleBin({ rpc = defaultRpc(), sessions, contextGet } = {}
   return {
     warnings,
     calls,
+    dicts: registeredDicts,
     getCalls: () => getCalls,
     tree: handle.tree,
     unmount: handle.unmount,
@@ -495,4 +500,68 @@ test('a delete that commits while the plugin page is unmounting still refreshes 
   assert.equal(count(app.calls, 'delete'), 1);
   assert.equal(refreshCalls, 1, 'sidebar synchronisation belongs to the committed Host mutation, not to a mounted panel');
   assert.equal(app.warnings.length, 0);
+});
+
+test('confirmation dialog renders distinct, non-contradictory copy for untracked, tracked-empty, directory-only, and file-bearing previews', async () => {
+  const scenarios = [
+    {
+      label: 'untracked conversation',
+      preview: { tracked: false, token: null, files: [], directories: [], kept: [], gaps: [], completedTurns: 0 },
+      expectedWarningKey: 'confirmRecordsOnly',
+      expectedUntrackedNote: true,
+      expectedButtonKey: 'confirmDelete',
+    },
+    {
+      label: 'tracked conversation with zero artifacts',
+      preview: { tracked: true, token: 'tok-0', files: [], directories: [], kept: [], gaps: [], completedTurns: 1 },
+      expectedWarningKey: 'confirmNoArtifacts',
+      expectedUntrackedNote: false,
+      expectedButtonKey: 'confirmDelete',
+    },
+    {
+      label: 'tracked conversation with directories only',
+      preview: { tracked: true, token: 'tok-dirs', files: [], directories: ['C:\\Demo\\empty-dir'], kept: [], gaps: [], completedTurns: 1 },
+      expectedWarningKey: 'confirmDirsOnly',
+      expectedUntrackedNote: false,
+      expectedButtonKey: 'confirmDeleteArtifacts',
+    },
+    {
+      label: 'tracked conversation with candidate files',
+      preview: { tracked: true, token: 'tok-files', files: [{ path: 'C:\\Demo\\report.html', bytes: 42 }], directories: [], kept: [], gaps: [], completedTurns: 1 },
+      expectedWarningKey: 'confirmBody',
+      expectedUntrackedNote: false,
+      expectedButtonKey: 'confirmDeleteArtifacts',
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const app = await mountRecycleBin({
+      rpc: async (endpoint) => {
+        if (endpoint === 'list') return { ok: true, value: { items: ITEMS } };
+        if (endpoint === 'inspect') return { ok: true, value: scenario.preview };
+        throw new Error(`Unexpected endpoint: ${endpoint}`);
+      },
+    });
+    try {
+      assert.equal(typeof app.dicts.zh?.confirmRecordsOnly, 'string');
+      assert.equal(typeof app.dicts.en?.confirmRecordsOnly, 'string');
+      assert.doesNotMatch(app.dicts.zh.confirmRecordsOnly, /下列由 Agent 新建的本地文件/);
+      assert.doesNotMatch(app.dicts.en.confirmRecordsOnly, /listed below/i);
+
+      const confirm = await openDeleteDialog(app);
+      const warning = collect(app.tree(), node => node.kind === 'host' && node.props.id === 'dsh-rb-dialog-body')[0];
+      assert.ok(warning, `${scenario.label}: warning paragraph must render`);
+      assert.equal(textOf(warning), scenario.expectedWarningKey, `${scenario.label}: primary warning key`);
+      assert.notEqual(
+        scenario.preview.tracked === false && textOf(warning) === 'confirmBody',
+        true,
+        `${scenario.label}: untracked preview must never claim files listed below will be deleted`,
+      );
+      const dialogText = textOf(collect(app.tree(), node => node.kind === 'host' && node.type === 'dialog')[0]);
+      assert.equal(dialogText.includes('confirmUntracked'), scenario.expectedUntrackedNote, `${scenario.label}: untracked note visibility`);
+      assert.equal(textOf(confirm), scenario.expectedButtonKey, `${scenario.label}: confirm button label`);
+    } finally {
+      app.unmount();
+    }
+  }
 });

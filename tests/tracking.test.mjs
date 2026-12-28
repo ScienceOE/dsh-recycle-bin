@@ -224,7 +224,10 @@ test('Host listeners capture a subagent baseline before its tool and attribute t
   };
   const tracker = installArtifactTracking(ctx, { stateDir });
   t.after(() => disposeTracker?.());
-  assert.deepEqual([...handlers.keys()].sort(), ['agent/disposed', 'agent/turn-stopping', 'tools/pre-execute']);
+  assert.deepEqual(
+    [...handlers.keys()].sort(),
+    ['agent/disposed', 'agent/turn-stopping', 'tools/pre-execute', 'workspace/session-deleted'],
+  );
 
   let nextCalled = false;
   const decision = await handlers.get('tools/pre-execute')({ agent: childAgent, host: undefined }, async () => {
@@ -242,4 +245,17 @@ test('Host listeners capture a subagent baseline before its tool and attribute t
   assert.deepEqual(plan.files.map(file => file.path), [generated]);
   assert.equal((await tracker.plan('child-session')).tracked, false, 'child output is not a separate root manifest');
   assert.equal((await tracker.summary('root-session')).recordedFiles, 1);
+
+  // External permanent deletion removes orphaned manifest metadata without touching workspace files,
+  // while an active recycle-bin cleanup mark or pending retry manifest is protected.
+  const releaseMark = tracker.markCleaning('root-session');
+  await handlers.get('workspace/session-deleted')({ sessionIds: ['root-session'] });
+  await tracker.settle();
+  assert.equal((await tracker.summary('root-session')).tracked, true, 'in-flight recycle-bin cleanup keeps its manifest');
+  releaseMark();
+
+  await handlers.get('workspace/session-deleted')({ sessionIds: ['root-session'] });
+  await tracker.settle();
+  assert.equal((await tracker.summary('root-session')).tracked, false, 'external deletion prunes orphan manifest');
+  assert.equal(await fs.readFile(generated, 'utf8'), 'created by the child agent during the observed turn');
 });
