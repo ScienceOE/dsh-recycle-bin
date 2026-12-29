@@ -3,7 +3,7 @@
 **English** | [简体中文](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/docs/README.zh-CN.md)
 
 [![CI](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml/badge.svg)](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 
 A community plugin for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) that adds a **Recycle bin** entry to the left sidebar for managing archived projects (in DSH, the archived object is a conversation).
 
@@ -169,4 +169,4 @@ See [CHANGELOG.md](CHANGELOG.md) for version changes.
 
 ## License
 
-[MIT](LICENSE) © 2026 ScienceOE. DeepSeek Harness and DeepSeek are trademarks of their respective owners; this is an independent community plugin, not an official DeepSeek product.
+[MITNC-1.1](LICENSE) © 2026 ScienceOE. DeepSeek Harness and DeepSeek are trademarks of their respective owners; this is an independent community plugin, not an official DeepSeek product.

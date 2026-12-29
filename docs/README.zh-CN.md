@@ -3,7 +3,7 @@
 [English](https://github.com/ScienceOE/dsh-recycle-bin/blob/main/README.md) | **简体中文**
 
 [![CI](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml/badge.svg)](https://github.com/ScienceOE/dsh-recycle-bin/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](../LICENSE)
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）的左侧栏添加「回收站」入口，用来管理已经归档的项目（DSH 中归档的对象是会话）。
 
@@ -169,4 +169,4 @@ npm run test:integration
 
 ## 许可证
 
-[MIT](../LICENSE) © 2026 ScienceOE。DeepSeek Harness 及 DeepSeek 名称归其各自权利人所有；本插件是独立社区项目，不是 DeepSeek 官方产品。
+[MITNC-1.1](../LICENSE) © 2026 ScienceOE。DeepSeek Harness 及 DeepSeek 名称归其各自权利人所有；本插件是独立社区项目，不是 DeepSeek 官方产品。

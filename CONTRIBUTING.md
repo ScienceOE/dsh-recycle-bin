@@ -53,4 +53,4 @@ Conventional Commit-style subjects such as `fix:`, `feat:`, `docs:`, `test:`, an
 5. Tag the exact released commit and publish GitHub release notes from `CHANGELOG.md`.
 6. Install the published package into a clean DSH profile and exercise list, restore, and deletion with synthetic data.
 
-Security reports must not be filed as public issues; follow [SECURITY.md](SECURITY.md). By contributing, you agree that your contributions are licensed under the MIT License in this repository.
+Security reports must not be filed as public issues; follow [SECURITY.md](SECURITY.md). By contributing, you agree that your contributions are licensed under the MITNC-1.1 License in this repository.

@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 
-test('package metadata is ready for a public MIT release', async () => {
+test('package metadata is ready for a public MITNC-1.1 release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
   assert.equal(manifest.version, '1.4.0');
-  assert.equal(manifest.license, 'MIT');
+  assert.equal(manifest.license, 'SEE LICENSE IN LICENSE');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');
   assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1');
@@ -29,9 +29,11 @@ test('package metadata is ready for a public MIT release', async () => {
   assert.ok(manifest.files.includes('docs/README.zh-CN.md'));
 
   const license = await read('LICENSE');
-  assert.match(license, /^MIT License|^Copyright \(c\) 2026 ScienceOE/);
-  assert.match(license, /Permission is hereby granted, free of charge/);
-  assert.match(license, /THE SOFTWARE IS PROVIDED "AS IS"/);
+  assert.match(license, /^MIT \+ No Capture License \(MITNC-1\.1\)\n/);
+  assert.match(license, /^SPDX-License-Identifier: LicenseRef-MITNC-1\.1\n/m);
+  assert.match(license, /Copyright \(c\) 2026 ScienceOE/);
+  assert.match(license, /permission is hereby granted, free of charge/);
+  assert.match(license, /THE WORK IS PROVIDED "AS IS"/);
   assert.doesNotMatch(license, /All rights reserved|private and proprietary/i);
 });
 
