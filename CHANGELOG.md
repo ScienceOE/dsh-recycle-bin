@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Compatibility verification
+
+- Verified against DSH `0.4.1-alpha.1` (Windows x64, `desktop` profile): no runtime changes were needed. The existing `engines.dsh` range (`^0.3.0-rc.4 || ^0.4.0-alpha.1`) already accepts `0.4.1-alpha.1`.
+- Confirmed the Host contracts used by the plugin still exist with matching signatures: `workspaceRegistry.deleteSession()`, `unarchiveSession()`, `archivedSessionIds`, `environments.mainDirectory()`, `connection.rpc.handle()`, `sessionPersistence.list()`, `sessionQuery.readTitleSnapshots()`, `agents.get()`, `subagents.rootOf()`, and the `tools/pre-execute`, `agent/turn-stopping`, `agent/disposed`, `workspace/session-deleted` events.
+- Confirmed the Client contracts still exist: `connection.rpc.call()`, `layout.selectPanel()`, `sessions.refresh()` (still declared by the Session Controller client service), and the `main` / `sidebar.panellist` slots.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added
