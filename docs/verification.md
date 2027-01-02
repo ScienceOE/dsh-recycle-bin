@@ -4,6 +4,14 @@
 
 > `1.3.2`、`1.3.3` 与 `1.3.4` 仅调整文档、文档契约测试、语言版本和 npm 打包清单。`1.3.3` 将英文根 README 补全为与中文页逐节对等的完整指南；`1.3.4` 在逐项对照源码审校后更正了追踪缺口条件、确认令牌有效期、清单字段、回滚失败报告、暂存递归删除范围及验证链接等表述，并把文档契约测试加入 `npm run check`（共 **43 项**）。`1.3.5` 与 `1.3.6` 在 DSH 连续发布新版本后更新了实测兼容性、CI 矩阵和文档，插件运行与客户端代码仍与已验证的 `1.3.1` 相同；下面保留各次实际验证证据。
 
+## 1.4.1 对 DSH 0.4.1-alpha.2 的兼容性验证
+
+- **环境**：DSH Desktop `0.4.1-alpha.2`（Windows x64，`desktop` profile），经 `Runtime.getVersion` 与已安装 `@deepseek-ai/dsh` 清单确认；该构建随包的 cordis 已将 `fiber.inject` 改为只读访问器并新增 `fiber.setInject()`。
+- **静态核对**：插件不写入 `fiber.inject`；使用的 Host 事件 `tools/pre-execute`、`agent/turn-stopping`、`agent/disposed`、`workspace/session-deleted`、`workspace/session-activity`，服务方法 `sessionQuery.readTitleSnapshots()`、`sessionPersistence.list()`、`agents.resume()`、`workspaceRegistry.environments.mainDirectory()`，以及 Client 的 `connection.rpc.call()`、`sessions.refresh()` 与 `main` / `sidebar.panellist` 插槽在当前版本均存在。
+- **加载与界面冒烟**：Host 条目与 `sidebar.panellist` 占用者均为 active；在真实桌面窗口点击侧栏「回收站」入口，面板打开并渲染空状态（0 条归档）；未执行任何归档、还原或删除操作。
+- **自动化测试**：`npm test` 的 46 项单元/客户端/清单测试全部通过。此前因工作区缺少已提交的 `verification/` 报告与 `docs/screenshots/` 截图导致的 README 链接断言失败，已通过恢复这些文件修复。
+- **运行代码**：`1.4.1` 与 `1.4.0` 的运行代码相同，`engines.dsh` 范围未变。
+
 ## 1.4.0 接入公开 `workspaceRegistry.deleteSession`、孤立清单清理与确认框文案修复
 
 - **宿主公开删除协议**：在提供 `workspaceRegistry.deleteSession(sessionId)` 的 DSH `0.4.0-rc.1+` 上优先走该公开 API（自动级联清理 `subagent` / `side` 会话存储并广播 `workspace/session-deleted`，不再耦合工作区注册表私有字段）；旧版 `0.4-alpha` 的 `reserveDeletion()` 与 `0.3.x` 的 JSONL 受校验暂存回退完整保留。`listArchived` 补充并发上限（默认 12）。

@@ -7,7 +7,7 @@
 
 A community plugin for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) that adds a **Recycle bin** entry to the left sidebar for managing archived projects (in DSH, the archived object is a conversation).
 
-**Compatible DSH releases: DSH `0.3.0-rc.5` (`latest`), `0.4.0-alpha.3` (`alpha`), and `0.4.0-rc.1` (`next`), verified through plugin `1.4.0`. One package supports both generations; see [Compatibility](#compatibility).**
+**Compatible DSH releases: DSH `0.4.1-alpha.2` (`alpha`), verified through plugin `1.4.1`; the same runtime also passed on `0.4.0-rc.1` (`next`), `0.4.0-alpha.3`, and `0.3.0-rc.5`. One package supports both generations; see [Compatibility](#compatibility).**
 
 Starting with `1.2.0`, permanently deleting a conversation also removes the **unmodified local workspace files newly created by the Agent in that conversation**.
 
@@ -26,6 +26,8 @@ Starting with `1.3.0`, one release supports both the DSH 0.3 and 0.4 generations
 `1.3.6` is another compatibility and documentation patch: DSH then promoted `0.4.0-alpha.3` on `alpha` and published `0.4.0-rc.1` on `next`. The unchanged runtime passed **36 real-DSH service assertions and 33 stock-Web UI assertions on each**, while `latest` remains `0.3.0-rc.5`, already verified. The CI matrix now pins all three current releases. No runtime file or `engines.dsh` range changed.
 
 `1.4.0` adopts DSH `0.4.0-rc.1+`'s public `workspaceRegistry.deleteSession(sessionId)` API when available (cascading subagent and side-conversation storage cleanup, announcing `workspace/session-deleted`, and removing private registry coupling while keeping the `reserveDeletion()` and DSH 0.3 staging fallbacks), prunes orphaned tracking manifests on external `workspace/session-deleted` events, bounds concurrent `listArchived` activity checks, fixes the untracked-session delete dialog so its warning never contradicts record-only deletion, and exports `./package.json` alongside aligned `dsh.client.inject` entries.
+
+`1.4.1` is a compatibility and documentation patch: on DSH `0.4.1-alpha.2` (Windows x64, `desktop` profile) the unchanged runtime loads as active Host and Client entries, the sidebar entry opens the Recycle bin panel and renders its empty state, and all **46** unit/Client/manifest tests pass. The `engines.dsh` range and runtime files are unchanged from `1.4.0`.
 
 ![Recycle bin panel: synthetic archived data in an isolated DSH instance](docs/screenshots/recycle-bin-panel.png)
 
@@ -117,15 +119,15 @@ The newly created file list depends on turns that this plugin `1.2.0+` actually 
 
 | Plugin version | DSH version | Status |
 | --- | --- | --- |
-| `1.4.0` | `0.4.0-rc.1` (`next`) | ✅ Verified: public `workspaceRegistry.deleteSession()` path, 36 real-DSH service integration assertions, and 46 unit/Client/manifest tests passed; `1.3.6` also passed 33 stock-Web UI assertions |
-| `1.4.0` | `0.4.0-alpha.3` (`alpha`) | ✅ Compatible (`deleteSession()` / `reserveDeletion()` capability detection); `1.3.6` passed 36 real-DSH service integration and 33 stock-Web UI assertions, and CI re-runs the service suite |
-| `1.4.0` | `0.3.0-rc.5` (`latest`) | ✅ Compatible (guarded JSONL staging fallback preserved); 36 real-DSH service integration and 34 stock-Web UI assertions passed on `1.3.5`–`1.3.6`, and CI re-runs the service suite |
-| `1.4.x` / `1.3.x` declared range | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | Tested current `0.3.0-rc.5`, `0.4.0-alpha.3`, and `0.4.0-rc.1`; earlier `0.3.0-rc.4`, `0.4.0-alpha.1`, and `0.4.0-alpha.2` also passed. Other prereleases in the range and future stable releases were not individually tested; DSH prerelease APIs may still change |
+| `1.4.1` | `0.4.1-alpha.2` (`alpha`) | ✅ Verified: active Host and Client entries, the sidebar entry opens the Recycle bin panel and renders its empty state in the live desktop window, 46 unit/Client/manifest tests pass, and the Host/Client contracts used by the plugin still exist; the same runtime passed the public `workspaceRegistry.deleteSession()` path, 36 real-DSH service integration assertions, and 33 stock-Web UI assertions on `0.4.0-rc.1` |
+| `1.4.1` | `0.4.0-alpha.3` | ✅ Compatible (`deleteSession()` / `reserveDeletion()` capability detection); `1.3.6` passed 36 real-DSH service integration and 33 stock-Web UI assertions, and CI re-runs the service suite |
+| `1.4.1` | `0.3.0-rc.5` | ✅ Compatible (guarded JSONL staging fallback preserved); 36 real-DSH service integration and 34 stock-Web UI assertions passed on `1.3.5`–`1.3.6`, and CI re-runs the service suite |
+| `1.4.x` / `1.3.x` declared range | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | Tested through `0.4.1-alpha.2`; earlier `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-alpha.1`, `0.4.0-alpha.2`, `0.4.0-alpha.3`, `0.4.0-rc.1`, and `0.4.1-alpha.1` also passed (see `CHANGELOG.md`). Other prereleases in the range and future stable releases were not individually tested; DSH prerelease APIs may still change |
 | `1.2.x` | `0.4.0-alpha.1` | Older version; real desktop Host activation, tracking tests, and real-DSH service integration verified |
 | `1.1.x` | `0.4.0-alpha.1` | Older version; deletes conversation records only and does not clean artifacts |
 | `1.0.x` | `0.3.0-rc.4` | Older version; does not support current DSH 0.4 |
 
-**About “stable releases”:** as of the `1.4.0` release, there is no version of `@deepseek-ai/dsh` in the upstream npm registry without a prerelease suffix; `latest` points to `0.3.0-rc.5`, `alpha` to `0.4.0-alpha.3`, and `next` to `0.4.0-rc.1`. This documentation verifies those current channel releases and cannot claim to have tested a stable release that does not yet exist. The declared SemVer range covers later stable releases on the same version lines, but compatibility tests must be rerun once they are actually published.
+**About “stable releases”:** as of the `1.4.1` release, there is no version of `@deepseek-ai/dsh` in the upstream npm registry without a prerelease suffix; `latest` and `next` point to `0.4.0-rc.2`, and `alpha` points to `0.4.1-alpha.2`. This documentation verifies the channel releases named above and cannot claim to have tested a stable release that does not yet exist. The declared SemVer range covers later stable releases on the same version lines, but compatibility tests must be rerun once they are actually published.
 
 Version `1.4.0` resolves workspace directories through `workspace.path` on DSH 0.3 and `workspaceRegistry.environments.mainDirectory()` on DSH 0.4; storage deletion prefers `workspaceRegistry.deleteSession()` on DSH `0.4.0-rc.1+`, falls back to `sessionPersistence.reserveDeletion()` on earlier 0.4 prereleases, and uses the verified staging fallback on DSH 0.3. Sidebar synchronization uses DSH 0.4's public client service `sessions.refresh()` as an optional capability. On DSH `0.4.0-rc.1+`, registry updates no longer depend on private workspace-registry internals; releasing an already-resident idle Agent before deletion still checks AgentLoop's per-conversation lifecycle effect and fails conservatively if unavailable. File tracking uses `tools/pre-execute`, `agent/turn-stopping`, `agent/disposed`, `workspace/session-deleted`, and working-directory queries. After an upgrade, verify first in an isolated workspace; if deletion is unavailable after an upgrade, use **Restore** first and do not manually delete DSH storage files.
 

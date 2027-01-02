@@ -7,7 +7,7 @@
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）的左侧栏添加「回收站」入口，用来管理已经归档的项目（DSH 中归档的对象是会话）。
 
-**兼容的 DSH 版本：DSH `0.3.0-rc.5`（`latest`）、`0.4.0-alpha.3`（`alpha`）与 `0.4.0-rc.1`（`next`），已验证至插件 `1.4.0`。同一个包同时支持两代，详见[兼容性](#兼容性)。**
+**兼容的 DSH 版本：DSH `0.4.1-alpha.2`（`alpha`），已验证至插件 `1.4.1`；相同的运行代码也已通过 `0.4.0-rc.1`（`next`）、`0.4.0-alpha.3` 与 `0.3.0-rc.5`。同一个包同时支持两代，详见[兼容性](#兼容性)。**
 
 从 `1.2.0` 起，永久删除会话时还会清理该会话中 **Agent 新建且未被改动的本地工作区文件**。
 
@@ -26,6 +26,8 @@
 `1.3.6` 是又一次兼容性与文档补丁：DSH 随后将 `alpha` 渠道推进到 `0.4.0-alpha.3`，并在 `next` 渠道发布 `0.4.0-rc.1`。未改动的运行代码在两代上分别通过 **36 项真实 DSH 服务断言与 33 项 stock Web 界面断言**；`latest` 仍是已验证的 `0.3.0-rc.5`。CI 矩阵现固定全部三个当前版本。运行文件与 `engines.dsh` 范围均未改动。
 
 `1.4.0` 在可用的 DSH `0.4.0-rc.1+` 上优先接入公开的 `workspaceRegistry.deleteSession(sessionId)`（自动级联清理子代理和支线会话存储、广播 `workspace/session-deleted` 并消除私有注册表内部耦合，同时保留 `reserveDeletion()` 与 DSH 0.3 暂存回退路径），监听外部 `workspace/session-deleted` 自动清理孤立追踪清单，为 `listArchived` 增加并发活动检查上限，修复无追踪记录会话在确认框中显示矛盾文件删除提示的问题，并补齐 `./package.json` 导出与对齐后的 `dsh.client.inject` 声明。
+
+`1.4.1` 是兼容性与文档补丁：在 DSH `0.4.1-alpha.2`（Windows x64，`desktop` profile）上，未改动的运行代码以 active 状态加载 Host 与 Client 条目，侧栏入口可打开回收站面板并正常渲染空状态，**46 项**单元/客户端/清单测试全部通过。`engines.dsh` 范围与运行文件均与 `1.4.0` 相同。
 
 ![回收站面板：隔离 DSH 实例中的合成归档数据](screenshots/recycle-bin-panel.png)
 
@@ -117,15 +119,15 @@
 
 | 插件版本 | DSH 版本 | 状态 |
 | --- | --- | --- |
-| `1.4.0` | `0.4.0-rc.1`（`next`） | ✅ 已验证：公开 `workspaceRegistry.deleteSession()` 路径、真实 DSH 服务 36 项集成断言与 46 项单元/客户端/清单测试通过；`1.3.6` 还通过 33 项 stock Web 界面断言 |
-| `1.4.0` | `0.4.0-alpha.3`（`alpha`） | ✅ 兼容（`deleteSession()` / `reserveDeletion()` 运行时能力选择）；`1.3.6` 通过 36 项真实服务断言与 33 项界面断言，CI 会重新运行服务测试 |
-| `1.4.0` | `0.3.0-rc.5`（`latest`） | ✅ 兼容（保留受校验 JSONL 暂存回退）；`1.3.5`–`1.3.6` 的 36 项真实服务断言与 34 项 stock Web 界面断言通过，CI 会重新运行服务测试 |
-| `1.4.x` / `1.3.x` 声明的范围 | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | 已实测当前的 `0.3.0-rc.5`、`0.4.0-alpha.3` 与 `0.4.0-rc.1`；更早的 `0.3.0-rc.4`、`0.4.0-alpha.1` 与 `0.4.0-alpha.2` 也已通过。同一范围中的其他预发布构建与未来稳定版未逐个实测，DSH 预发布 API 仍可能变化 |
+| `1.4.1` | `0.4.1-alpha.2`（`alpha`） | ✅ 已验证：Host 与 Client 条目均为 active，真实桌面窗口中侧栏入口可打开回收站面板并渲染空状态，46 项单元/客户端/清单测试通过，插件使用的 Host/Client 契约仍存在；相同的运行代码在 `0.4.0-rc.1` 上通过了公开 `workspaceRegistry.deleteSession()` 路径、真实 DSH 服务 36 项集成断言与 33 项 stock Web 界面断言 |
+| `1.4.1` | `0.4.0-alpha.3` | ✅ 兼容（`deleteSession()` / `reserveDeletion()` 运行时能力选择）；`1.3.6` 通过 36 项真实服务断言与 33 项界面断言，CI 会重新运行服务测试 |
+| `1.4.1` | `0.3.0-rc.5` | ✅ 兼容（保留受校验 JSONL 暂存回退）；`1.3.5`–`1.3.6` 的 36 项真实服务断言与 34 项 stock Web 界面断言通过，CI 会重新运行服务测试 |
+| `1.4.x` / `1.3.x` 声明的范围 | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` | 已实测至 `0.4.1-alpha.2`；更早的 `0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1`、`0.4.0-alpha.2`、`0.4.0-alpha.3`、`0.4.0-rc.1` 与 `0.4.1-alpha.1` 也已通过（见 `CHANGELOG.md`）。同一范围中的其他预发布构建与未来稳定版未逐个实测，DSH 预发布 API 仍可能变化 |
 | `1.2.x` | `0.4.0-alpha.1` | 旧版本；真实桌面端 Host 激活、追踪测试与真实 DSH 服务集成曾验证通过 |
 | `1.1.x` | `0.4.0-alpha.1` | 旧版本，只删除会话记录，不清理生成物 |
 | `1.0.x` | `0.3.0-rc.4` | 旧版本，不支持当前 DSH 0.4 |
 
-**关于“正式版”：** 截至 `1.4.0` 发布时，上游 npm 注册表中没有任何不带预发布后缀的 `@deepseek-ai/dsh` 版本；`latest` 指向 `0.3.0-rc.5`，`alpha` 指向 `0.4.0-alpha.3`，`next` 指向 `0.4.0-rc.1`。这里验证的是这些当前渠道版本，不能声称已对尚不存在的稳定版做过实测。声明的 SemVer 范围覆盖同版本线的后续稳定版，但真正发布后仍应重跑兼容测试。
+**关于“正式版”：** 截至 `1.4.1` 发布时，上游 npm 注册表中没有任何不带预发布后缀的 `@deepseek-ai/dsh` 版本；`latest` 与 `next` 指向 `0.4.0-rc.2`，`alpha` 指向 `0.4.1-alpha.2`。这里验证的是上文列出的渠道版本，不能声称已对尚不存在的稳定版做过实测。声明的 SemVer 范围覆盖同版本线的后续稳定版，但真正发布后仍应重跑兼容测试。
 
 `1.4.0` 在 DSH 0.3 用 `workspace.path` 解析工作区目录，在 DSH 0.4 用 `workspaceRegistry.environments.mainDirectory()`；存储删除在 DSH `0.4.0-rc.1+` 优先使用 `workspaceRegistry.deleteSession()`，在较早的 0.4 预发布版回退到 `sessionPersistence.reserveDeletion()`，在 DSH 0.3 使用受校验暂存回退。侧栏同步把 DSH 0.4 的公开客户端服务 `sessions.refresh()` 当作可选能力。在 DSH `0.4.0-rc.1+` 上注册表更新不再依赖工作区注册表私有内部字段；删除前释放驻留闲置 Agent 仍检查 AgentLoop 的按会话生命周期 effect 并在缺失时保守拒绝。文件追踪使用 `tools/pre-execute`、`agent/turn-stopping`、`agent/disposed`、`workspace/session-deleted` 与工作目录查询。升级后请先在隔离工作区验证；若升级后删除不可用，请先使用「还原」，不要手工删除 DSH 存储文件。
 

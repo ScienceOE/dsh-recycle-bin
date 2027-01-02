@@ -11,7 +11,7 @@ const read = relative => fs.readFile(path.join(root, relative), 'utf8');
 test('package metadata is ready for a public MITNC-1.1 release', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@jingwei12/dsh-recycle-bin');
-  assert.equal(manifest.version, '1.4.0');
+  assert.equal(manifest.version, '1.4.1');
   assert.equal(manifest.license, 'SEE LICENSE IN LICENSE');
   assert.equal(manifest.private, undefined);
   assert.equal(manifest.publishConfig?.access, 'public');

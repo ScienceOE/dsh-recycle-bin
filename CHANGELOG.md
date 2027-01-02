@@ -5,8 +5,13 @@ All notable changes to this project are documented here. The project follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2027-01-02
+
 ### Compatibility verification
 
+- Verified against DSH `0.4.1-alpha.2` (Windows x64, `desktop` profile): no runtime changes were needed. The existing `engines.dsh` range (`^0.3.0-rc.4 || ^0.4.0-alpha.1`) already accepts `0.4.1-alpha.2`. In the live desktop window the sidebar entry opened the Recycle bin panel and rendered its empty state; `npm test` passed 46/46.
+- Confirmed on `0.4.1-alpha.2` that the Host contracts used by the plugin still exist: `tools/pre-execute`, `agent/turn-stopping`, `agent/disposed`, `workspace/session-deleted`, `workspace/session-activity`, `sessionQuery.readTitleSnapshots()`, `sessionPersistence.list()`, `agents.resume()`, and `workspaceRegistry.environments.mainDirectory()`; the Client contracts `connection.rpc.call()`, `sessions.refresh()`, and the `main` / `sidebar.panellist` slots are also still present. The plugin does not write `fiber.inject`, the Cordis change listed for this build.
+- Restored the committed `verification/` reports and `docs/screenshots/` images that were missing from the working tree, so the README link contract test passes again.
 - Verified against DSH `0.4.1-alpha.1` (Windows x64, `desktop` profile): no runtime changes were needed. The existing `engines.dsh` range (`^0.3.0-rc.4 || ^0.4.0-alpha.1`) already accepts `0.4.1-alpha.1`.
 - Confirmed the Host contracts used by the plugin still exist with matching signatures: `workspaceRegistry.deleteSession()`, `unarchiveSession()`, `archivedSessionIds`, `environments.mainDirectory()`, `connection.rpc.handle()`, `sessionPersistence.list()`, `sessionQuery.readTitleSnapshots()`, `agents.get()`, `subagents.rootOf()`, and the `tools/pre-execute`, `agent/turn-stopping`, `agent/disposed`, `workspace/session-deleted` events.
 - Confirmed the Client contracts still exist: `connection.rpc.call()`, `layout.selectPanel()`, `sessions.refresh()` (still declared by the Session Controller client service), and the `main` / `sidebar.panellist` slots.
